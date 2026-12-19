@@ -115,4 +115,3 @@ Reading across them, the backend needs to support:
 - **Task ordering within a column** (drag and drop has to save position)
 - **Invite lifecycle:** pending, accepted, revoked, expired
 - **Permission-aware UI:** buttons hidden or disabled by role
-

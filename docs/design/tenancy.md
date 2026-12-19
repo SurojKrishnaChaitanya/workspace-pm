@@ -26,11 +26,11 @@ Once resolved, `tenantId` and `role` are stored in a per-request context (in Nod
 
 A shared Mongoose plugin is attached to every tenant-owned model (Project, Task, Comment, Label). It does three things:
 
-| Operation | What the plugin does |
-|-----------|----------------------|
-| Read (`find`, `count`, `aggregate`) | Adds `tenantId = current tenant` to the filter |
-| Create | Stamps `tenantId` onto the document, overriding anything the client sent |
-| Update / Delete | Adds the same filter, so you can only change your own tenant's data |
+| Operation                           | What the plugin does                                                     |
+| ----------------------------------- | ------------------------------------------------------------------------ |
+| Read (`find`, `count`, `aggregate`) | Adds `tenantId = current tenant` to the filter                           |
+| Create                              | Stamps `tenantId` onto the document, overriding anything the client sent |
+| Update / Delete                     | Adds the same filter, so you can only change your own tenant's data      |
 
 If a query runs with no tenant in context, the plugin **throws an error** instead of returning everything. This "fail closed" behavior is the safety net: forgetting the context produces a loud failure, not a silent leak.
 
@@ -73,15 +73,15 @@ If task 123 belonged to another company, the query returns nothing, and the user
 
 The database isn't the only place data can leak. Plan for these now:
 
-| Area | Rule |
-|------|------|
-| Caching (Redis) | Every cache key includes the tenant id, e.g. `tenant:acme:projects` |
-| Real-time (Phase 3) | Socket rooms are per tenant; a user can only join rooms for workspaces they belong to |
+| Area                   | Rule                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------- |
+| Caching (Redis)        | Every cache key includes the tenant id, e.g. `tenant:acme:projects`                     |
+| Real-time (Phase 3)    | Socket rooms are per tenant; a user can only join rooms for workspaces they belong to   |
 | File storage (Phase 3) | Files stored under a per-tenant path; signed URLs are issued only after a tenancy check |
-| Search (Phase 3) | Every search query is filtered by tenant |
-| Logs and errors | Include the tenant id, but never leak another tenant's data in an error message |
-| Background jobs | The job payload carries the tenant id and re-establishes the context before running |
-| URLs and IDs | Never rely on IDs being hard to guess; always check the tenant |
+| Search (Phase 3)       | Every search query is filtered by tenant                                                |
+| Logs and errors        | Include the tenant id, but never leak another tenant's data in an error message         |
+| Background jobs        | The job payload carries the tenant id and re-establishes the context before running     |
+| URLs and IDs           | Never rely on IDs being hard to guess; always check the tenant                          |
 
 ## How we'll prove it works
 

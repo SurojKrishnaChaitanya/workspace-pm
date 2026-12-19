@@ -1,0 +1,106 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch or pull request makes the older, still-running check pointless
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# The checks only read the code. Nothing here can write to the repository.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Format, lint, types, build, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      # Installs exactly what package-lock.json says, and fails if it disagrees with package.json
+      - run: npm ci
+
+      - name: Formatting
+        run: npm run format:check
+
+      - name: Lint (includes the rule that blocks importing runAsSystem)
+        run: npm run lint
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      # Includes the tenant-isolation suite (src/tenancy). The MongoDB tests are skipped here and
+      # run in the next job.
+      - name: Tests
+        run: npm test
+
+  mongo-integration:
+    name: Tests against a real MongoDB
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # Database name contains "test": these tests empty their collections
+      TEST_MONGODB_URI: mongodb://localhost:27017/taskhive_test?directConnection=true
+      REQUIRE_MONGO_TESTS: '1'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      # A one-member replica set, because the workspace and invitation code uses transactions,
+      # which MongoDB only offers on a replica set.
+      - name: Start MongoDB
+        run: |
+          docker run -d --name mongo -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            docker exec mongo mongosh --quiet --eval "db.adminCommand('ping').ok" && break
+            sleep 2
+          done
+          docker exec mongo mongosh --quiet --eval \
+            "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] })"
+          for i in $(seq 1 30); do
+            docker exec mongo mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true && break
+            sleep 2
+          done
+
+      - name: API tests, including the MongoDB ones
+        run: |
+          npm run build -w @app/shared
+          npm test -w @app/api
+
+      - name: MongoDB log (only if something failed)
+        if: failure()
+        run: docker logs mongo --tail 100
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Advisories appear in packages we do not control, on days we did not change anything.
+    # So this reports but does not block merging. Look at it, do not ignore it.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm audit --omit=dev --audit-level=high

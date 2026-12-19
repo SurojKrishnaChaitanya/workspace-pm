@@ -23,88 +23,88 @@ User ──< Membership >── Tenant
 
 ### User
 
-| Field | Notes |
-|-------|-------|
-| `_id` | |
-| `email` | Unique, lowercased |
-| `name` | |
-| `passwordHash` | Never the raw password |
-| `emailVerified` | Boolean |
-| `createdAt` | |
+| Field           | Notes                  |
+| --------------- | ---------------------- |
+| `_id`           |                        |
+| `email`         | Unique, lowercased     |
+| `name`          |                        |
+| `passwordHash`  | Never the raw password |
+| `emailVerified` | Boolean                |
+| `createdAt`     |                        |
 
 ### Tenant (the workspace)
 
-| Field | Notes |
-|-------|-------|
-| `_id` | |
-| `name` | |
-| `slug` | Unique, used in URLs |
-| `ownerId` | The single Owner (a User) |
-| `plan` | `free` for now; used by billing later |
-| `createdAt` | |
+| Field       | Notes                                 |
+| ----------- | ------------------------------------- |
+| `_id`       |                                       |
+| `name`      |                                       |
+| `slug`      | Unique, used in URLs                  |
+| `ownerId`   | The single Owner (a User)             |
+| `plan`      | `free` for now; used by billing later |
+| `createdAt` |                                       |
 
 ### Session (refresh tokens)
 
-| Field | Notes |
-|-------|-------|
-| `userId` | |
-| `tokenHash` | Store a hash, not the token |
-| `expiresAt` | TTL index auto-deletes expired sessions |
-| `userAgent`, `ip` | Useful for "log out other devices" |
+| Field             | Notes                                   |
+| ----------------- | --------------------------------------- |
+| `userId`          |                                         |
+| `tokenHash`       | Store a hash, not the token             |
+| `expiresAt`       | TTL index auto-deletes expired sessions |
+| `userAgent`, `ip` | Useful for "log out other devices"      |
 
 ## The link between users and workspaces
 
 ### Membership
 
-| Field | Notes |
-|-------|-------|
-| `tenantId` | |
-| `userId` | |
-| `role` | `owner`, `admin`, `member`, `viewer` |
-| `joinedAt` | |
+| Field      | Notes                                |
+| ---------- | ------------------------------------ |
+| `tenantId` |                                      |
+| `userId`   |                                      |
+| `role`     | `owner`, `admin`, `member`, `viewer` |
+| `joinedAt` |                                      |
 
 This is where roles live. Unique index on `(tenantId, userId)` so nobody joins twice.
 
 ### Invitation
 
-| Field | Notes |
-|-------|-------|
-| `tenantId` | |
-| `email` | Who was invited |
-| `role` | Role they'll get on joining |
-| `tokenHash` | |
-| `status` | `pending`, `accepted`, `revoked`, `expired` |
-| `invitedBy` | User id |
-| `expiresAt` | |
+| Field       | Notes                                       |
+| ----------- | ------------------------------------------- |
+| `tenantId`  |                                             |
+| `email`     | Who was invited                             |
+| `role`      | Role they'll get on joining                 |
+| `tokenHash` |                                             |
+| `status`    | `pending`, `accepted`, `revoked`, `expired` |
+| `invitedBy` | User id                                     |
+| `expiresAt` |                                             |
 
 ## Tenant-owned collections (every document carries `tenantId`)
 
 ### Project
 
-| Field | Notes |
-|-------|-------|
-| `tenantId` | |
-| `name`, `description` | |
-| `createdBy` | |
-| `archived` | Boolean |
-| `columns` | Embedded array: `{ id, name, order }` |
+| Field                 | Notes                                 |
+| --------------------- | ------------------------------------- |
+| `tenantId`            |                                       |
+| `name`, `description` |                                       |
+| `createdBy`           |                                       |
+| `archived`            | Boolean                               |
+| `columns`             | Embedded array: `{ id, name, order }` |
 
 Columns are embedded because a project has a handful, they're always loaded with the board, and they never grow large. It also lets each project name its own columns later without a redesign.
 
 ### Task
 
-| Field | Notes |
-|-------|-------|
-| `tenantId` | Copied here directly, not only reachable via the project |
-| `projectId` | |
-| `columnId` | Which column it sits in |
-| `position` | Number that decides order within a column |
-| `title`, `description` | |
-| `assigneeId` | User, optional |
-| `priority` | `low`, `medium`, `high` |
-| `dueDate` | Optional |
-| `labelIds` | Array of Label ids |
-| `createdBy`, `createdAt`, `updatedAt` | |
+| Field                                 | Notes                                                    |
+| ------------------------------------- | -------------------------------------------------------- |
+| `tenantId`                            | Copied here directly, not only reachable via the project |
+| `projectId`                           |                                                          |
+| `columnId`                            | Which column it sits in                                  |
+| `position`                            | Number that decides order within a column                |
+| `title`, `description`                |                                                          |
+| `assigneeId`                          | User, optional                                           |
+| `priority`                            | `low`, `medium`, `high`                                  |
+| `dueDate`                             | Optional                                                 |
+| `labelIds`                            | Array of Label ids                                       |
+| `createdBy`, `createdAt`, `updatedAt` |                                                          |
 
 Two decisions here are worth understanding:
 
@@ -113,21 +113,21 @@ Two decisions here are worth understanding:
 
 ### Comment
 
-| Field | Notes |
-|-------|-------|
-| `tenantId`, `taskId` | |
-| `authorId` | |
-| `body` | |
-| `createdAt`, `editedAt` | |
+| Field                   | Notes |
+| ----------------------- | ----- |
+| `tenantId`, `taskId`    |       |
+| `authorId`              |       |
+| `body`                  |       |
+| `createdAt`, `editedAt` |       |
 
 Comments are a separate collection, not embedded in tasks, because a task can collect unlimited comments.
 
 ### Label
 
-| Field | Notes |
-|-------|-------|
-| `tenantId` | |
-| `name`, `color` | |
+| Field           | Notes |
+| --------------- | ----- |
+| `tenantId`      |       |
+| `name`, `color` |       |
 
 Labels live at workspace level so every project can reuse them. Unique on `(tenantId, name)`.
 
@@ -135,13 +135,13 @@ Labels live at workspace level so every project can reuse them. Unique on `(tena
 
 The pattern: `tenantId` first, then whatever you filter or sort by.
 
-| Collection | Index | Serves |
-|------------|-------|--------|
-| Membership | `(tenantId, userId)` unique | Role lookup on every request |
-| Membership | `(userId)` | "Which workspaces am I in?" |
-| Project | `(tenantId, archived)` | Project list |
-| Task | `(tenantId, projectId, columnId, position)` | Rendering a board |
-| Task | `(tenantId, assigneeId, dueDate)` | The dashboard's "my tasks" |
-| Comment | `(tenantId, taskId, createdAt)` | Loading a task's comments |
-| Invitation | `(tenantId, email)` | Preventing duplicate invites |
-| Session | TTL on `expiresAt` | Automatic cleanup |
+| Collection | Index                                       | Serves                       |
+| ---------- | ------------------------------------------- | ---------------------------- |
+| Membership | `(tenantId, userId)` unique                 | Role lookup on every request |
+| Membership | `(userId)`                                  | "Which workspaces am I in?"  |
+| Project    | `(tenantId, archived)`                      | Project list                 |
+| Task       | `(tenantId, projectId, columnId, position)` | Rendering a board            |
+| Task       | `(tenantId, assigneeId, dueDate)`           | The dashboard's "my tasks"   |
+| Comment    | `(tenantId, taskId, createdAt)`             | Loading a task's comments    |
+| Invitation | `(tenantId, email)`                         | Preventing duplicate invites |
+| Session    | TTL on `expiresAt`                          | Automatic cleanup            |

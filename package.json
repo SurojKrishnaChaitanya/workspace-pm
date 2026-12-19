@@ -20,11 +20,7 @@
     "format:check": "prettier --check .",
     "typecheck": "npm run build -w @app/shared && npm run typecheck --workspaces --if-present",
     "test": "npm run build -w @app/shared && npm run test --workspaces --if-present",
-    "prepare": "husky",
-    "db:up": "docker compose up -d --wait",
-    "db:down": "docker compose down",
-    "db:logs": "docker compose logs -f",
-    "db:reset": "docker compose down -v && docker compose up -d --wait"
+    "prepare": "husky"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

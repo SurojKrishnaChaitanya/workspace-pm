@@ -40,6 +40,31 @@ export default defineConfig(
     },
   },
 
+  {
+    files: ['apps/api/src/**/*.ts'],
+    ignores: [
+      'apps/api/src/jobs/**',
+      'apps/api/src/scripts/**',
+      'apps/api/src/tenancy/**',
+      'apps/api/src/test/**',
+      'apps/api/src/**/*.test.ts',
+    ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['**/tenancy/system', '**/tenancy/system.js'],
+              message:
+                'runAsSystem skips workspace isolation. Only src/jobs and src/scripts may use it.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
   // Must stay last: turns off rules that clash with Prettier
   prettier,
 );
