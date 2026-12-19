@@ -1,7 +1,90 @@
 import { createApp } from './app.js';
+import { loadEnv } from './config/env.js';
+import { connectMongo, disconnectMongo, pingMongo } from './db/mongo.js';
+import { createLogger } from './lib/logger.js';
+import { createAuthService } from './auth/auth.service.js';
+import { createConsoleMailer } from './auth/mailer.js';
+import { createMongoAuthStore, initAuthModels } from './auth/mongo-store.js';
+import { createPasswordHasher } from './auth/password.js';
+import { createMongoWorkspaceStore, initWorkspaceModels } from './workspaces/mongo-store.js';
+import { createWorkspaceService } from './workspaces/workspace.service.js';
+import {
+  createMongoInvitationStore,
+  initInvitationModels,
+} from './workspaces/invitation-mongo-store.js';
+import { createInvitationService } from './workspaces/invitation.service.js';
 
-const port = Number(process.env.PORT ?? 4000);
+const env = loadEnv();
+const logger = createLogger(env);
 
-createApp().listen(port, () => {
-  console.log(`API listening on http://localhost:${port}`);
+async function main() {
+  try {
+    await connectMongo(env.MONGODB_URI, logger);
+  } catch (err) {
+    logger.fatal(
+      { err },
+      'Could not connect to MongoDB. Check MONGODB_URI (user, password, host), that your ' +
+        'current IP address is allowed under Network Access in Atlas, and that the cluster is active.',
+    );
+    process.exit(1);
+  }
+
+  // Create the collections and indexes (unique email etc.) before accepting requests
+  await initAuthModels();
+  await initWorkspaceModels();
+  await initInvitationModels();
+
+  // pull the mailer out so both services share it:
+  const mailer = createConsoleMailer(logger, { includeBody: env.NODE_ENV !== 'production' });
+
+  const authService = createAuthService({
+    store: createMongoAuthStore(),
+    hasher: createPasswordHasher(),
+    mailer,
+    logger,
+    env,
+  });
+
+  const workspaceStore = createMongoWorkspaceStore();
+  const workspaceService = createWorkspaceService({ store: workspaceStore });
+  const invitationService = createInvitationService({
+    invitations: createMongoInvitationStore(),
+    workspaces: workspaceStore,
+    auth: authService,
+    mailer,
+    env,
+  });
+
+  const app = createApp({
+    env,
+    logger,
+    checkDatabase: pingMongo,
+    authService,
+    workspaceService,
+    invitationService,
+  });
+
+  const server = app.listen(env.PORT, () => {
+    logger.info(`API listening on http://localhost:${env.PORT}`);
+  });
+
+  // Stop accepting requests, let in-flight ones finish, then close the database
+  const shutdown = (signal: string) => {
+    logger.info({ signal }, 'Shutting down');
+    server.close(() => {
+      void disconnectMongo().finally(() => process.exit(0));
+    });
+    // If something hangs, do not wait forever
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+
+  process.on('SIGINT', () => shutdown('SIGINT'));
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+}
+
+process.on('unhandledRejection', (reason) => {
+  logger.fatal({ err: reason }, 'Unhandled promise rejection');
+  process.exit(1);
 });
+
+void main();
