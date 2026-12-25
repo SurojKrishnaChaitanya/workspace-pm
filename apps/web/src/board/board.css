@@ -1,0 +1,190 @@
+/* Projects list */
+.project-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.project-list a {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+}
+.project-list a:hover {
+  border-color: var(--accent);
+}
+.project-key {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: 6px;
+  background: var(--accent-soft);
+}
+.project-name {
+  font-weight: 600;
+}
+.project-form-row {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 0.75rem;
+}
+
+/* Board */
+.board-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.board {
+  /* Wider than the 48rem text column, centred on the page, so most boards need no sideways scrolling */
+  --board-width: min(100vw - 2rem, 90rem);
+  width: var(--board-width);
+  margin-left: calc(50% - var(--board-width) / 2);
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  overflow-x: auto;
+  padding-bottom: 1rem;
+}
+.lane {
+  flex: 0 0 280px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.lane-over {
+  outline: 2px dashed var(--accent);
+}
+.lane-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0;
+  font-size: 0.95rem;
+}
+.lane-count {
+  color: var(--muted);
+  font-weight: 400;
+}
+.lane-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.card-task {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.7rem;
+  display: grid;
+  gap: 0.35rem;
+}
+.card-task-dragging {
+  opacity: 0.4;
+}
+.card-task-overlay {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.card-ref {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.card-title {
+  margin: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.drag-handle {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  padding: 0.1rem 0.35rem;
+  border-radius: 6px;
+  touch-action: none;
+}
+.drag-handle:focus-visible,
+.card-move:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.chip {
+  display: inline-block;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  line-height: 1.5;
+}
+.chip-label {
+  color: #fff;
+  border-color: transparent;
+}
+.chip-priority-high,
+.chip-priority-urgent {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+.card-move {
+  font: inherit;
+  font-size: 0.78rem;
+  max-width: 100%;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.1rem 0.25rem;
+}
+.add-task {
+  display: grid;
+  gap: 0.35rem;
+}
+.add-task input {
+  font: inherit;
+  padding: 0.4rem 0.55rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+.add-task input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.card-title a {
+  color: inherit;
+  text-decoration: none;
+}
+.card-title a:hover {
+  text-decoration: underline;
+}

@@ -83,8 +83,40 @@ export function createMongoWorkspaceStore(): WorkspaceStore {
     },
 
     async findMembership(tenantId, userId) {
+      // Ids can come from a URL or request body: text that is not an id matches nothing
+      if (!mongoose.isValidObjectId(tenantId) || !mongoose.isValidObjectId(userId)) return null;
       const doc = await MembershipModel.findOne({ tenantId, userId }).lean<WithId<MembershipDoc>>();
       return doc ? toMembership(doc) : null;
+    },
+
+    async listMembers(tenantId) {
+      const docs = await MembershipModel.find({ tenantId })
+        .sort({ joinedAt: 1 })
+        .lean<WithId<MembershipDoc>[]>();
+      return docs.map(toMembership);
+    },
+
+    async updateMemberRole({ tenantId, userId, from, to }) {
+      if ((from as string) === 'owner' || (to as string) === 'owner') return false;
+      const result = await MembershipModel.updateOne(
+        { tenantId, userId, role: from },
+        { role: to },
+      );
+      return result.modifiedCount === 1;
+    },
+
+    async removeMember({ tenantId, userId, expectedRole }) {
+      if ((expectedRole as string) === 'owner') return false;
+      const result = await MembershipModel.deleteOne({ tenantId, userId, role: expectedRole });
+      return result.deletedCount === 1;
+    },
+
+    async rename(tenantId, name) {
+      if (!mongoose.isValidObjectId(tenantId)) return null;
+      const doc = await TenantModel.findByIdAndUpdate(tenantId, { name }, { new: true }).lean<
+        WithId<TenantDoc>
+      >();
+      return doc ? toWorkspace(doc) : null;
     },
 
     async listForUser(userId) {

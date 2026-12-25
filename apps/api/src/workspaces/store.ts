@@ -51,4 +51,24 @@ export interface WorkspaceStore {
 
   /** Every workspace the user belongs to, with their membership in it. */
   listForUser(userId: string): Promise<WorkspaceWithMembership[]>;
+
+  /** Everyone in the workspace, oldest member first. */
+  listMembers(tenantId: string): Promise<MembershipRecord[]>;
+
+  /** Changes a role only if the person STILL has the role the caller saw. Never touches an owner. */
+  updateMemberRole(input: {
+    tenantId: string;
+    userId: string;
+    from: Exclude<Role, 'owner'>;
+    to: Exclude<Role, 'owner'>;
+  }): Promise<boolean>;
+
+  /** Removes a member only if they still have the role the caller saw. Never removes an owner. */
+  removeMember(input: {
+    tenantId: string;
+    userId: string;
+    expectedRole: Exclude<Role, 'owner'>;
+  }): Promise<boolean>;
+
+  rename(tenantId: string, name: string): Promise<WorkspaceRecord | null>;
 }

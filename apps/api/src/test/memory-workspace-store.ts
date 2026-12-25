@@ -47,6 +47,40 @@ export function createMemoryWorkspaceStore(
       return found ? copy(found) : null;
     },
 
+    async listMembers(tenantId) {
+      return [...memberships.values()]
+        .filter((m) => m.tenantId === tenantId)
+        .sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime())
+        .map(copy);
+    },
+
+    async updateMemberRole({ tenantId, userId, from, to }) {
+      if ((from as string) === 'owner' || (to as string) === 'owner') return false;
+      const found = [...memberships.values()].find(
+        (m) => m.tenantId === tenantId && m.userId === userId && m.role === from,
+      );
+      if (!found) return false;
+      found.role = to;
+      return true;
+    },
+
+    async removeMember({ tenantId, userId, expectedRole }) {
+      if ((expectedRole as string) === 'owner') return false;
+      const found = [...memberships.values()].find(
+        (m) => m.tenantId === tenantId && m.userId === userId && m.role === expectedRole,
+      );
+      if (!found) return false;
+      memberships.delete(found.id);
+      return true;
+    },
+
+    async rename(tenantId, name) {
+      const found = workspaces.get(tenantId);
+      if (!found) return null;
+      found.name = name;
+      return copy(found);
+    },
+
     async listForUser(userId) {
       return [...memberships.values()]
         .filter((m) => m.userId === userId)

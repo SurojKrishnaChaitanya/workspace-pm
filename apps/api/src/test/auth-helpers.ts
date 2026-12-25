@@ -9,6 +9,11 @@ import { createMemoryWorkspaceStore } from './memory-workspace-store.js';
 import { createInvitationService } from '../workspaces/invitation.service.js';
 import type { MembershipRecord } from '../workspaces/store.js';
 import { createMemoryInvitationStore } from './memory-invitation-store.js';
+import { createMemoryProjectStore } from './memory-project-store.js';
+import { createMemoryTaskStore } from './memory-task-store.js';
+import { createTenantServices } from '../tenant-services.js';
+import { createMemoryLabelStore } from './memory-label-store.js';
+import { createMemoryCommentStore } from './memory-comment-store.js';
 
 export const TEST_SECRET = 'test-secret-for-signing-tokens-0123456789';
 
@@ -54,7 +59,7 @@ export function createTestAuth(options: TestAuthOptions = {}) {
   // Workspace and invitation stores share one membership list, like one database would
   const memberships = new Map<string, MembershipRecord>();
   const workspaceStore = createMemoryWorkspaceStore(memberships);
-  const workspaces = createWorkspaceService({ store: workspaceStore });
+  const workspaces = createWorkspaceService({ store: workspaceStore, auth: service });
   const invitations = createInvitationService({
     invitations: createMemoryInvitationStore(memberships),
     workspaces: workspaceStore,
@@ -62,6 +67,18 @@ export function createTestAuth(options: TestAuthOptions = {}) {
     mailer,
     env,
     now: options.now,
+  });
+
+  const projectStore = createMemoryProjectStore();
+  const taskStore = createMemoryTaskStore();
+  const labelStore = createMemoryLabelStore();
+  const commentStore = createMemoryCommentStore();
+  const tenantServices = createTenantServices({
+    projects: projectStore,
+    tasks: taskStore,
+    labels: labelStore,
+    comments: commentStore,
+    workspaces: workspaceStore,
   });
 
   const app = createApp({
@@ -73,9 +90,28 @@ export function createTestAuth(options: TestAuthOptions = {}) {
     authRateLimit: options.rateLimit ?? { windowMs: 60_000, limit: 10_000 },
     workspaceService: workspaces,
     invitationService: invitations,
+    tenantServices,
   });
 
-  return { app, service, store, sent, env, workspaces, workspaceStore, invitations };
+  return {
+    app,
+    service,
+    store,
+    sent,
+    env,
+    workspaces,
+    workspaceStore,
+    invitations,
+    tenantServices,
+    projects: tenantServices.projects,
+    tasks: tenantServices.tasks,
+    labels: tenantServices.labels,
+    comments: tenantServices.comments,
+    projectStore,
+    taskStore,
+    commentStore,
+    labelStore,
+  };
 }
 
 /** Pulls the token out of the link in an email. */
@@ -120,6 +156,14 @@ export class TestClient {
 
   post(path: string, json?: unknown) {
     return this.send('POST', path, json);
+  }
+
+  patch(path: string, json?: unknown) {
+    return this.send('PATCH', path, json);
+  }
+
+  delete(path: string) {
+    return this.send('DELETE', path);
   }
 
   private storeCookies(res: Response): void {

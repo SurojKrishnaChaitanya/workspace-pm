@@ -38,6 +38,9 @@ describe.skipIf(!uri)('MongoDB workspace store (real database)', () => {
       userA: new mongoose.Types.ObjectId().toString(),
       userB: new mongoose.Types.ObjectId().toString(),
       unknownId: '64b7f0c2a1b2c3d4e5f60718',
+      async addMember(tenantId, userId, role) {
+        await MembershipModel.create({ tenantId, userId, role, joinedAt: new Date() });
+      },
     };
   });
 });

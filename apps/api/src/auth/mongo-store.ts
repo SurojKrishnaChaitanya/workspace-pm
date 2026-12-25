@@ -96,6 +96,12 @@ export function createMongoAuthStore(): AuthStore {
       async updatePasswordHash(id, passwordHash) {
         await UserModel.updateOne({ _id: id }, { $set: { passwordHash } });
       },
+
+      async findByIds(ids) {
+        const valid = ids.filter((id) => mongoose.isValidObjectId(id));
+        const docs = await UserModel.find({ _id: { $in: valid } }).lean();
+        return docs.map(toUser);
+      },
     },
 
     sessions: {

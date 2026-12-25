@@ -5,6 +5,7 @@ import { ApiError } from '../api/client';
 import { workspaceApi } from '../api/endpoints';
 import { Notice } from '../components/Notice';
 import { Spinner } from '../components/Spinner';
+import { ProjectsSection } from '../components/ProjectsSection';
 
 type Result =
   | { status: 'ready'; data: WorkspaceMembership }
@@ -64,10 +65,10 @@ export function WorkspacePage() {
       <p>
         Your role: <span className="role-badge">{role}</span>
       </p>
-      <section className="card card-inline">
-        <h2>Projects</h2>
-        <p className="muted">Projects and the task board arrive in Phase 2.</p>
-      </section>
+      <p>
+        <Link to={`/w/${slug}/settings`}>Team settings</Link>
+      </p>
+      <ProjectsSection slug={slug} role={role} />
     </>
   );
 }

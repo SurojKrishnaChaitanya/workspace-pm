@@ -27,7 +27,11 @@ import { createTenantRouter, createWorkspaceRouter } from '../workspaces/workspa
 import { createWorkspaceService } from '../workspaces/workspace.service.js';
 import { tenantPlugin } from './tenant-plugin.js';
 import { runAsSystem } from './system.js';
-
+import { createMongoProjectStore } from '../projects/mongo-store.js';
+import { createMongoTaskStore } from '../tasks/mongo-store.js';
+import { createMongoLabelStore } from '../labels/mongo-store.js';
+import { createMongoCommentStore } from '../comments/mongo-store.js';
+import { createTenantServices } from '../tenant-services.js';
 /**
  * The whole stack against a REAL MongoDB: real stores, real transactions, real tenant plugin.
  * A small "probe" model, owned by a workspace, stands in for the Project and Task models that
@@ -95,7 +99,7 @@ describe.skipIf(!uri)('tenant isolation against a real MongoDB', () => {
       env,
     });
     const workspaceStore = createMongoWorkspaceStore();
-    const workspaces = createWorkspaceService({ store: workspaceStore });
+    const workspaces = createWorkspaceService({ store: workspaceStore, auth: authService });
     const invitations = createInvitationService({
       invitations: createMongoInvitationStore(),
       workspaces: workspaceStore,
@@ -103,7 +107,20 @@ describe.skipIf(!uri)('tenant isolation against a real MongoDB', () => {
       mailer,
       env,
     });
-    const deps = { auth: authService, workspaces, invitations };
+
+    const projects = createMongoProjectStore();
+    const tasks = createMongoTaskStore();
+    const labels = createMongoLabelStore();
+    const comments = createMongoCommentStore();
+
+    const tenantServices = createTenantServices({
+      projects,
+      tasks,
+      labels,
+      comments,
+      workspaces: workspaceStore,
+    });
+    const deps = { auth: authService, workspaces, invitations, tenantServices };
 
     // The real routers, plus four routes on a workspace-owned model
     const tenant = createTenantRouter(deps);

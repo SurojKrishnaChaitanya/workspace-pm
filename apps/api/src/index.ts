@@ -13,6 +13,11 @@ import {
   initInvitationModels,
 } from './workspaces/invitation-mongo-store.js';
 import { createInvitationService } from './workspaces/invitation.service.js';
+import { createMongoProjectStore, initProjectModels } from './projects/mongo-store.js';
+import { createMongoTaskStore, initTaskModels } from './tasks/mongo-store.js';
+import { createMongoCommentStore, initCommentModels } from './comments/mongo-store.js';
+import { createMongoLabelStore, initLabelModels } from './labels/mongo-store.js';
+import { createTenantServices } from './tenant-services.js';
 
 const env = loadEnv();
 const logger = createLogger(env);
@@ -33,6 +38,10 @@ async function main() {
   await initAuthModels();
   await initWorkspaceModels();
   await initInvitationModels();
+  await initProjectModels();
+  await initTaskModels();
+  await initLabelModels();
+  await initCommentModels();
 
   // pull the mailer out so both services share it:
   const mailer = createConsoleMailer(logger, { includeBody: env.NODE_ENV !== 'production' });
@@ -46,13 +55,21 @@ async function main() {
   });
 
   const workspaceStore = createMongoWorkspaceStore();
-  const workspaceService = createWorkspaceService({ store: workspaceStore });
+  const workspaceService = createWorkspaceService({ store: workspaceStore, auth: authService });
   const invitationService = createInvitationService({
     invitations: createMongoInvitationStore(),
     workspaces: workspaceStore,
     auth: authService,
     mailer,
     env,
+  });
+
+  const tenantServices = createTenantServices({
+    projects: createMongoProjectStore(),
+    tasks: createMongoTaskStore(),
+    labels: createMongoLabelStore(),
+    comments: createMongoCommentStore(),
+    workspaces: workspaceStore,
   });
 
   const app = createApp({
@@ -62,6 +79,7 @@ async function main() {
     authService,
     workspaceService,
     invitationService,
+    tenantServices,
   });
 
   const server = app.listen(env.PORT, () => {

@@ -90,6 +90,35 @@ jobs:
         if: failure()
         run: docker logs mongo --tail 100
 
+  browser:
+    name: Browser tests (real Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build -w @app/shared
+
+      # Uses the Chrome already installed on the runner, so nothing is downloaded. Playwright
+      # starts the API (in-memory data, demo workspace) and the web app by itself.
+      - name: Browser tests
+        run: npm run e2e -w @app/e2e
+
+      - name: Keep screenshots and traces (only if something failed)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: apps/e2e/test-results
+          retention-days: 7
+
   audit:
     name: Dependency audit
     runs-on: ubuntu-latest
@@ -99,8 +128,10 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
+
       - run: npm audit --omit=dev --audit-level=high

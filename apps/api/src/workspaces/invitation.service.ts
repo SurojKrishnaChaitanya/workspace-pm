@@ -13,6 +13,8 @@ import { invitationEmail } from './invitation-emails.js';
 import { AlreadyMemberError, InvitationUnavailableError } from './invitation-store.js';
 import type { InvitationRecord, InvitationStore } from './invitation-store.js';
 import type { WorkspaceStore } from './store.js';
+import type { Actor } from './actor.js';
+import { can } from '@app/shared';
 
 export const INVITATION_TTL_DAYS = 7;
 
@@ -28,11 +30,12 @@ export interface InvitationServiceDeps {
 export type InvitationService = ReturnType<typeof createInvitationService>;
 
 /** Who is acting, and where: taken from the resolved workspace, never from the request body. */
-export interface Actor {
-  userId: string;
-  role: Role;
-  workspace: { id: string; name: string };
-}
+// export interface Actor {
+//   userId: string;
+//   role: Role;
+//   workspace: { id: string; name: string };
+// }
+export type { Actor };
 
 const toInvitation = (record: InvitationRecord): Invitation => ({
   id: record.id,
@@ -49,8 +52,8 @@ const toInvitation = (record: InvitationRecord): Invitation => ({
  *    promote people to their own level.
  */
 function assertMayManage(actor: Actor, invitedRole: Role): void {
-  if (actor.role !== 'owner' && actor.role !== 'admin') throw new ForbiddenError();
-  if (invitedRole === 'admin' && actor.role !== 'owner') {
+  if (!can(actor.role, 'member.invite')) throw new ForbiddenError();
+  if (invitedRole === 'admin' && !can(actor.role, 'member.inviteAdmin')) {
     throw new ForbiddenError('Only the workspace owner can invite or remove admins');
   }
 }

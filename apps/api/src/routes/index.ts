@@ -7,11 +7,13 @@ import { createTenantRouter, createWorkspaceRouter } from '../workspaces/workspa
 import type { WorkspaceService } from '../workspaces/workspace.service.js';
 import { createInvitationAcceptRouter } from '../workspaces/invitation.routes.js';
 import type { InvitationService } from '../workspaces/invitation.service.js';
+import type { TenantServices } from '../tenant-services.js';
 
 export type ApiRouterDeps = HealthDeps & {
   auth: AuthRouterDeps;
   workspaces: WorkspaceService;
   invitations: InvitationService;
+  tenantServices: TenantServices;
 };
 
 /** Everything mounted under /api. Later steps add auth, workspaces, projects and tasks here. */
@@ -24,6 +26,7 @@ export function createApiRouter(deps: ApiRouterDeps) {
     auth: deps.auth.service,
     workspaces: deps.workspaces,
     invitations: deps.invitations,
+    tenantServices: deps.tenantServices,
   };
   router.use('/workspaces', createWorkspaceRouter(workspaceDeps));
   router.use('/invitations', createInvitationAcceptRouter(workspaceDeps));
