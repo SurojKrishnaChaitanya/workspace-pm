@@ -10,6 +10,7 @@ import cookieParser from 'cookie-parser';
 import type { AuthService } from './auth/auth.service.js';
 import type { WorkspaceService } from './workspaces/workspace.service.js';
 import type { InvitationService } from './workspaces/invitation.service.js';
+import type { TenantServices } from './tenant-services.js';
 
 export interface AppDeps {
   env: Pick<Env, 'CLIENT_URL' | 'NODE_ENV'>;
@@ -20,6 +21,7 @@ export interface AppDeps {
   authRateLimit?: { windowMs: number; limit: number };
   workspaceService: WorkspaceService;
   invitationService: InvitationService;
+  tenantServices: TenantServices;
 }
 
 /**
@@ -34,6 +36,7 @@ export function createApp({
   authRateLimit,
   workspaceService,
   invitationService,
+  tenantServices,
 }: AppDeps) {
   const app = express();
 
@@ -51,6 +54,7 @@ export function createApp({
       auth: { service: authService, env, rateLimit: authRateLimit },
       workspaces: workspaceService,
       invitations: invitationService,
+      tenantServices,
     }),
   );
 

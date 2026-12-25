@@ -204,6 +204,12 @@ export function createAuthService(deps: AuthServiceDeps) {
       return user ? toPublicUser(user) : null;
     },
 
+    /** Several users at once (for lists of members). Unknown ids are left out. */
+    async getUsers(userIds: string[]): Promise<PublicUser[]> {
+      const users = await store.users.findByIds(userIds);
+      return users.map(toPublicUser);
+    },
+
     async verifyEmail(token: string): Promise<void> {
       const record = await store.tokens.consume('email_verification', hashToken(token), now());
       if (!record) throw new BadRequestError('This verification link is invalid or has expired');

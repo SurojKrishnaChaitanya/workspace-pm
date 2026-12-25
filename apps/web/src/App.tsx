@@ -10,6 +10,8 @@ import { SignupPage } from './pages/SignupPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { WorkspacesPage } from './pages/WorkspacesPage';
+import { ProjectBoardPage } from './pages/ProjectBoardPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 /** All screens. The router and the login state are provided around it (main.tsx, and in tests). */
 export function App() {
@@ -32,6 +34,8 @@ export function App() {
         <Route element={<AppLayout />}>
           <Route path="/" element={<WorkspacesPage />} />
           <Route path="/w/:slug" element={<WorkspacePage />} />
+          <Route path="/w/:slug/settings" element={<SettingsPage />} />
+          <Route path="/w/:slug/projects/:projectId/*" element={<ProjectBoardPage />} />
         </Route>
       </Route>
 

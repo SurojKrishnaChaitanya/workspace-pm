@@ -20,6 +20,7 @@ describe('app', () => {
       authService: createTestAuth().service,
       invitationService: auth.invitations,
       workspaceService: auth.workspaces,
+      tenantServices: auth.tenantServices,
     });
     server = await startTestServer(app);
   });

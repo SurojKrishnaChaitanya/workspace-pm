@@ -43,6 +43,17 @@ export function describeAuthStoreContract(name: string, setup: () => Promise<Con
         expect(await store.users.findById(created.id)).toMatchObject({ email: created.email });
       });
 
+      it('finds several users at once and leaves out unknown ids', async () => {
+        const first = await makeUser('one@example.com');
+        const second = await makeUser('two@example.com');
+
+        const found = await store.users.findByIds([first.id, ctx.unknownId, second.id]);
+
+        expect(found.map((u) => u.id).sort()).toEqual([first.id, second.id].sort());
+        expect(await store.users.findByIds([])).toEqual([]);
+        expect(await store.users.findByIds(['not-an-id'])).toEqual([]);
+      });
+
       it('returns null for users that do not exist', async () => {
         expect(await store.users.findByEmail('nobody@example.com')).toBeNull();
         expect(await store.users.findById(ctx.unknownId)).toBeNull();

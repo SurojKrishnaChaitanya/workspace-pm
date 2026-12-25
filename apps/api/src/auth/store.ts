@@ -71,6 +71,7 @@ export interface AuthStore {
     findById(id: string): Promise<UserRecord | null>;
     markEmailVerified(id: string): Promise<void>;
     updatePasswordHash(id: string, passwordHash: string): Promise<void>;
+    findByIds(ids: string[]): Promise<UserRecord[]>;
   };
   sessions: {
     create(input: NewSession): Promise<SessionRecord>;

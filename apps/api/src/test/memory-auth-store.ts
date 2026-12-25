@@ -44,6 +44,12 @@ export function createMemoryAuthStore(): AuthStore {
         const user = users.get(id);
         if (user) user.passwordHash = passwordHash;
       },
+      async findByIds(ids) {
+        return ids.flatMap((id) => {
+          const found = users.get(id);
+          return found ? [{ ...found }] : [];
+        });
+      },
     },
 
     sessions: {

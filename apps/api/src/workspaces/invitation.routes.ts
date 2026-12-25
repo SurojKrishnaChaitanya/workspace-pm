@@ -7,19 +7,19 @@ import type {
   WorkspaceMembership,
 } from '@app/shared';
 import { Router } from 'express';
-import type { Response } from 'express';
+// import type { Response } from 'express';
 import type { AuthService } from '../auth/auth.service.js';
 import { createAuthenticate, getAuth } from '../auth/authenticate.js';
 import { validate } from '../middleware/validate.js';
-import { getResolvedWorkspace } from '../tenancy/resolve-tenant.js';
-import { requireRole } from '../tenancy/require-role.js';
-import type { Actor, InvitationService } from './invitation.service.js';
+import type { InvitationService } from './invitation.service.js';
+import { actorOf } from './actor.js';
+import { requirePermission } from '../tenancy/require-permission.js';
 
 /** Who is acting in the current workspace (the user from the login, the role from the membership). */
-function actorOf(userId: string, res: Response): Actor {
-  const { workspace, role } = getResolvedWorkspace(res);
-  return { userId, role, workspace: { id: workspace.id, name: workspace.name } };
-}
+// function actorOf(userId: string, res: Response): Actor {
+//   const { workspace, role } = getResolvedWorkspace(res);
+//   return { userId, role, workspace: { id: workspace.id, name: workspace.name } };
+// }
 
 /**
  * Mounted inside the workspace router: /api/w/:slug/invitations.
@@ -29,7 +29,7 @@ export function createWorkspaceInvitationsRouter(invitations: InvitationService)
   const router = Router({ mergeParams: true });
 
   // The service re-checks roles too (admins may not invite admins); this is the first gate
-  router.use(requireRole('owner', 'admin'));
+  router.use(requirePermission('member.invite'));
 
   router.get('/', async (req, res) => {
     const list = await invitations.list(actorOf(getAuth(req).userId, res));

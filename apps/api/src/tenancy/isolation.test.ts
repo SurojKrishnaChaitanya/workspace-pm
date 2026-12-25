@@ -66,6 +66,7 @@ describe('tenant isolation over HTTP', () => {
         auth: auth.service,
         workspaces: auth.workspaces,
         invitations: auth.invitations,
+        tenantServices: auth.tenantServices,
       }),
     );
   });
