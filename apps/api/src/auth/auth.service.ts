@@ -11,7 +11,8 @@ import {
 import { passwordResetEmail, verificationEmail } from './emails.js';
 import type { Mailer } from './mailer.js';
 import type { PasswordHasher } from './password.js';
-import { EmailTakenError } from './store.js';
+import type { ExternalClaims } from './oidc.js';
+import { EmailTakenError, IdentityTakenError } from './store.js';
 import type { AuthStore, AuthTokenType, UserRecord } from './store.js';
 import { generateOpaqueToken, hashToken, signAccessToken, verifyAccessToken } from './tokens.js';
 
@@ -35,6 +36,16 @@ export interface AuthSession {
   user: PublicUser;
   accessToken: string;
   refreshToken: string;
+}
+
+/** Why an outside sign-in was not accepted. These codes go to the login page as ?sso_error=. */
+export type SsoFailure = 'email_not_verified' | 'unverified_account' | 'failed';
+
+export class SsoError extends Error {
+  constructor(readonly reason: SsoFailure) {
+    super(`SSO refused: ${reason}`);
+    this.name = 'SsoError';
+  }
 }
 
 export type AuthService = ReturnType<typeof createAuthService>;
@@ -128,6 +139,61 @@ export function createAuthService(deps: AuthServiceDeps) {
       });
 
       return issueSession(user, meta);
+    },
+
+    /**
+     * Signs in a person the outside provider has already identified.
+     * 1. Known provider account: that user.
+     * 2. Else an account with the same email: linked ONLY if the provider vouches for the email
+     *    and that account's email is verified too. (An unverified account could have been made
+     *    by someone else with the victim's address and a password they know.)
+     * 3. Else a new account, already verified, with a password nobody knows (they can set one
+     *    with "forgot password").
+     */
+    async loginWithIdentity(claims: ExternalClaims, meta: RequestMeta): Promise<AuthSession> {
+      if (!claims.emailVerified) throw new SsoError('email_not_verified');
+
+      const linked = await store.identities.find(claims.provider, claims.subject);
+      if (linked) {
+        const user = await store.users.findById(linked.userId);
+        if (!user) throw new SsoError('failed');
+        return issueSession(user, meta);
+      }
+
+      const link = async (user: UserRecord) => {
+        try {
+          await store.identities.link({
+            provider: claims.provider,
+            subject: claims.subject,
+            userId: user.id,
+          });
+        } catch (err) {
+          // Two sign-ins at once for the same person: the other one won, which is fine
+          if (!(err instanceof IdentityTakenError)) throw err;
+        }
+      };
+
+      const existing = await store.users.findByEmail(claims.email);
+      if (existing) {
+        if (!existing.emailVerified) throw new SsoError('unverified_account');
+        await link(existing);
+        return issueSession(existing, meta);
+      }
+
+      let user: UserRecord;
+      try {
+        user = await store.users.create({
+          email: claims.email,
+          name: (claims.name ?? claims.email.split('@')[0] ?? 'User').slice(0, 80),
+          passwordHash: await hasher.hash(randomBytes(32).toString('hex')),
+        });
+      } catch (err) {
+        if (err instanceof EmailTakenError) throw new SsoError('failed');
+        throw err;
+      }
+      await store.users.markEmailVerified(user.id);
+      await link(user);
+      return issueSession({ ...user, emailVerified: true }, meta);
     },
 
     async login(input: { email: string; password: string }, meta: RequestMeta) {

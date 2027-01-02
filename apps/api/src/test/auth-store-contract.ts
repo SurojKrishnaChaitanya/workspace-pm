@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { EmailTakenError } from '../auth/store.js';
+import { EmailTakenError, IdentityTakenError } from '../auth/store.js';
 import type { AuthStore } from '../auth/store.js';
 
 export interface ContractContext {
@@ -164,6 +164,32 @@ export function describeAuthStoreContract(name: string, setup: () => Promise<Con
         expect(await store.sessions.findByTokenHash('asha-1')).toBeNull();
         expect(await store.sessions.findByTokenHash('asha-2')).toBeNull();
         expect(await store.sessions.findByTokenHash('ravi-1')).not.toBeNull();
+      });
+    });
+
+    describe('outside identities', () => {
+      it('finds a linked identity by provider and subject, and nothing else', async () => {
+        const user = await makeUser();
+        expect(await store.identities.find('google', 'sub-1')).toBeNull();
+        await store.identities.link({ provider: 'google', subject: 'sub-1', userId: user.id });
+        expect(await store.identities.find('google', 'sub-1')).toEqual({
+          provider: 'google',
+          subject: 'sub-1',
+          userId: user.id,
+        });
+        expect(await store.identities.find('google', 'sub-2')).toBeNull();
+        expect(await store.identities.find('other', 'sub-1')).toBeNull();
+      });
+
+      it('lets one person link two providers, but a provider account only once', async () => {
+        const a = await makeUser('a@example.com');
+        const b = await makeUser('b@example.com');
+        await store.identities.link({ provider: 'google', subject: 'sub-1', userId: a.id });
+        await store.identities.link({ provider: 'other', subject: 'sub-1', userId: a.id });
+        await expect(
+          store.identities.link({ provider: 'google', subject: 'sub-1', userId: b.id }),
+        ).rejects.toBeInstanceOf(IdentityTakenError);
+        expect((await store.identities.find('google', 'sub-1'))?.userId).toBe(a.id);
       });
     });
 

@@ -9,4 +9,7 @@ export * from './project.js';
 export * from './task.js';
 export * from './label.js';
 export * from './comment.js';
+export * from './audit.js';
+export * from './plans.js';
+export * from './realtime.js';
 export * from './limits.js';

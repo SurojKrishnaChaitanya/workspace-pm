@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { afterAll, beforeAll, describe } from 'vitest';
 import { describeAuthStoreContract } from '../test/auth-store-contract.js';
 import { createMongoAuthStore, initAuthModels } from './mongo-store.js';
-import { AuthTokenModel, SessionModel, UserModel } from './models.js';
+import { AuthTokenModel, IdentityModel, SessionModel, UserModel } from './models.js';
 
 /**
  * Runs the AuthStore contract against a real MongoDB. Skipped unless TEST_MONGODB_URI is set.
@@ -43,6 +43,7 @@ describe.skipIf(!uri)('MongoDB auth store (real database)', () => {
       UserModel.deleteMany({}),
       SessionModel.deleteMany({}),
       AuthTokenModel.deleteMany({}),
+      IdentityModel.deleteMany({}),
     ]);
     return { store: createMongoAuthStore(), unknownId: '64b7f0c2a1b2c3d4e5f60718' };
   });

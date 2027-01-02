@@ -9,8 +9,12 @@ export const ERROR_CODES = [
   'FORBIDDEN',
   'NOT_FOUND',
   'CONFLICT',
-  'INTERNAL_ERROR',
   'RATE_LIMITED',
+  /** The plan does not allow this; upgrading would (HTTP 402) */
+  'PLAN_LIMIT',
+  /** A feature that is switched off on this server, such as billing without Stripe keys (HTTP 503) */
+  'UNAVAILABLE',
+  'INTERNAL_ERROR',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

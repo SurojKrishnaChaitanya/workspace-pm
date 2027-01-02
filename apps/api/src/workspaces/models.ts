@@ -1,4 +1,4 @@
-import { ROLES } from '@app/shared';
+import { PLANS, ROLES } from '@app/shared';
 import type { Plan, Role } from '@app/shared';
 import { Schema, model } from 'mongoose';
 import type { Types } from 'mongoose';
@@ -21,7 +21,7 @@ const tenantSchema = new Schema<TenantDoc>(
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    plan: { type: String, enum: ['free'], default: 'free' },
+    plan: { type: String, enum: [...PLANS], default: 'free' },
   },
   { timestamps: true },
 );

@@ -11,6 +11,7 @@ import { MembersSection } from '../components/settings/MembersSection';
 import { RenameSection } from '../components/settings/RenameSection';
 import { Notice } from '../components/Notice';
 import { Spinner } from '../components/Spinner';
+import { useLiveVersion } from '../live/useLive';
 import '../components/settings/settings.css';
 
 type Result =
@@ -23,6 +24,10 @@ export function SettingsPage() {
   const { slug = '' } = useParams();
   const user = useUser();
   const [answer, setAnswer] = useState<{ slug: string; result: Result } | null>(null);
+  // The name, or the person's own role, changed somewhere else
+  const liveVersion = useLiveVersion(slug, (c) =>
+    ['workspace', 'members', 'all'].includes(c.resource),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -30,6 +35,7 @@ export function SettingsPage() {
       (data) => !cancelled && setAnswer({ slug, result: { status: 'ready', data } }),
       (error: unknown) => {
         if (cancelled) return;
+        if (liveVersion > 0 && !(error instanceof ApiError && error.status === 404)) return;
         setAnswer({
           slug,
           result:
@@ -45,7 +51,7 @@ export function SettingsPage() {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, liveVersion]);
 
   if (answer?.slug !== slug) return <Spinner label="Loading settings" />;
   const { result } = answer;

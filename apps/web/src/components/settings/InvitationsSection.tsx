@@ -8,6 +8,7 @@ import { Field } from '../Field';
 import { Notice } from '../Notice';
 import { Spinner } from '../Spinner';
 import { useForm } from '../useForm';
+import { useLiveVersion } from '../../live/useLive';
 
 const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
@@ -18,6 +19,7 @@ export function InvitationsSection({ slug, role }: { slug: string; role: Role })
   const [error, setError] = useState<string | null>(null);
   const [round, setRound] = useState(0);
   const roles = assignableRoles(role);
+  const liveVersion = useLiveVersion(slug, (c) => ['invitations', 'all'].includes(c.resource));
 
   useEffect(() => {
     let cancelled = false;
@@ -32,7 +34,7 @@ export function InvitationsSection({ slug, role }: { slug: string; role: Role })
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, liveVersion]);
 
   const form = useForm<{ email: string; role: string }>({
     schema: createInvitationSchema,

@@ -55,7 +55,12 @@ export interface WorkspaceStore {
   /** Everyone in the workspace, oldest member first. */
   listMembers(tenantId: string): Promise<MembershipRecord[]>;
 
-  /** Changes a role only if the person STILL has the role the caller saw. Never touches an owner. */
+  /**
+   * Changes a role, but only if the person STILL has the role the caller saw (`from`).
+   * That makes "check, then change" safe when two people act at once: if someone changed the
+   * role in between, nothing happens and this returns false. It never touches an owner, and
+   * never makes one.
+   */
   updateMemberRole(input: {
     tenantId: string;
     userId: string;
@@ -63,12 +68,19 @@ export interface WorkspaceStore {
     to: Exclude<Role, 'owner'>;
   }): Promise<boolean>;
 
-  /** Removes a member only if they still have the role the caller saw. Never removes an owner. */
+  /** Removes a member, but only if they still have the role the caller saw. Never removes an owner. */
   removeMember(input: {
     tenantId: string;
     userId: string;
     expectedRole: Exclude<Role, 'owner'>;
   }): Promise<boolean>;
 
+  /** A workspace by id, or null (also for text that is not an id). */
+  findById(tenantId: string): Promise<WorkspaceRecord | null>;
+
+  /** Changes the plan. Null if the workspace does not exist. Data is never touched. */
+  setPlan(tenantId: string, plan: Plan): Promise<WorkspaceRecord | null>;
+
+  /** Renames a workspace (its address stays the same). Null if it does not exist. */
   rename(tenantId: string, name: string): Promise<WorkspaceRecord | null>;
 }

@@ -1,28 +1,64 @@
+import type { Plan } from '@app/shared';
+import type { Redis } from 'ioredis';
 import { createApp } from '../app.js';
+import type { OidcProvider } from '../auth/oidc.js';
+import type { BillingProvider } from '../billing/provider.js';
+import { createBillingService } from '../billing/service.js';
+import { createMemoryBillingStore } from './memory-billing-store.js';
 import { createAuthService } from '../auth/auth.service.js';
 import type { Mail, Mailer } from '../auth/mailer.js';
 import { createPasswordHasher } from '../auth/password.js';
-import { silentLogger } from './helpers.js';
-import { createMemoryAuthStore } from './memory-auth-store.js';
-import { createWorkspaceService } from '../workspaces/workspace.service.js';
-import { createMemoryWorkspaceStore } from './memory-workspace-store.js';
+import { DEFAULT_RATE_LIMITS, createLimiters } from '../ratelimit/limiters.js';
+import type { LimiterName, RateLimitSettings } from '../ratelimit/limiters.js';
 import { createInvitationService } from '../workspaces/invitation.service.js';
-import type { MembershipRecord } from '../workspaces/store.js';
-import { createMemoryInvitationStore } from './memory-invitation-store.js';
+import { createAuditService } from '../audit/service.js';
+import { createMemoryBus } from '../realtime/bus.js';
+import type { RealtimeBus } from '../realtime/bus.js';
+import { createRealtime } from '../realtime/index.js';
+import type { StreamOptions } from '../realtime/stream.js';
+import { createTenantServices } from '../tenant-services.js';
+import { createMemoryCommentStore } from './memory-comment-store.js';
+import { createMemoryLabelStore } from './memory-label-store.js';
 import { createMemoryProjectStore } from './memory-project-store.js';
 import { createMemoryTaskStore } from './memory-task-store.js';
-import { createTenantServices } from '../tenant-services.js';
-import { createMemoryLabelStore } from './memory-label-store.js';
-import { createMemoryCommentStore } from './memory-comment-store.js';
+import { createMemoryAuditStore } from './memory-audit-store.js';
+import { createWorkspaceService } from '../workspaces/workspace.service.js';
+import { silentLogger } from './helpers.js';
+import type { MembershipRecord } from '../workspaces/store.js';
+import { createMemoryAuthStore } from './memory-auth-store.js';
+import { createMemoryInvitationStore } from './memory-invitation-store.js';
+import { createMemoryWorkspaceStore } from './memory-workspace-store.js';
 
 export const TEST_SECRET = 'test-secret-for-signing-tokens-0123456789';
 
 export interface TestAuthOptions {
   now?: () => Date;
   nodeEnv?: 'test' | 'production';
+  /** Shortcut: the per-IP limit on signup, login and friends */
   rateLimit?: { windowMs: number; limit: number };
+  /** Set small limits for the limiters a test wants to hit; the others stay out of the way */
+  rateLimits?: Partial<Record<LimiterName, RateLimitSettings>>;
+  /** Share rate-limit counters through Redis (two apps with the same Redis act like two servers) */
+  redis?: Redis;
+  /** Private key prefix for the Redis counters (tests clean up only their own keys) */
+  redisKeyPrefix?: string;
+  /** How many proxies to trust for the visitor's IP address (see TRUST_PROXY) */
+  trustProxy?: number;
   /** Replace the recording mailer, e.g. with one that always fails */
   mailer?: Mailer;
+  /** Share live updates between apps (two apps with one bus act like two servers) */
+  realtimeBus?: RealtimeBus;
+  /** Faster timers and smaller limits for the live-update stream */
+  streamOptions?: Partial<StreamOptions>;
+  /**
+   * The plan new workspaces start on. Tests default to 'pro' so the many tests that create lots of
+   * projects and members are not stopped by Free limits; plan tests ask for 'free'.
+   */
+  startPlan?: Plan;
+  /** A stand-in payment provider. Without one, billing is off (like a server with no Stripe keys). */
+  billingProvider?: BillingProvider | null;
+  /** A stand-in for Google. Without one, "Continue with Google" is off. */
+  oidcProvider?: OidcProvider | null;
 }
 
 /**
@@ -43,6 +79,7 @@ export function createTestAuth(options: TestAuthOptions = {}) {
     CLIENT_URL: 'http://localhost:5173',
     NODE_ENV: options.nodeEnv ?? 'test',
     JWT_ACCESS_SECRET: TEST_SECRET,
+    TRUST_PROXY: options.trustProxy ?? 0,
   };
 
   const service = createAuthService({
@@ -54,17 +91,19 @@ export function createTestAuth(options: TestAuthOptions = {}) {
     now: options.now,
   });
 
-  // const workspaceStore = createMemoryWorkspaceStore();
-  // const workspaces = createWorkspaceService({ store: workspaceStore });
   // Workspace and invitation stores share one membership list, like one database would
   const memberships = new Map<string, MembershipRecord>();
-  const workspaceStore = createMemoryWorkspaceStore(memberships);
-  const workspaces = createWorkspaceService({ store: workspaceStore, auth: service });
+  const workspaceStore = createMemoryWorkspaceStore(memberships, options.startPlan ?? 'pro');
+  const auditStore = createMemoryAuditStore();
+  const audit = createAuditService({ store: auditStore, logger: silentLogger });
+  const workspaces = createWorkspaceService({ store: workspaceStore, auth: service, audit });
+  const invitationStore = createMemoryInvitationStore(memberships);
   const invitations = createInvitationService({
-    invitations: createMemoryInvitationStore(memberships),
+    invitations: invitationStore,
     workspaces: workspaceStore,
     auth: service,
     mailer,
+    audit,
     env,
     now: options.now,
   });
@@ -78,7 +117,28 @@ export function createTestAuth(options: TestAuthOptions = {}) {
     tasks: taskStore,
     labels: labelStore,
     comments: commentStore,
+    audit,
     workspaces: workspaceStore,
+  });
+
+  const realtime = createRealtime({
+    bus: options.realtimeBus ?? createMemoryBus(),
+    auth: service,
+    workspaces,
+    options: options.streamOptions,
+  });
+
+  const billingStore = createMemoryBillingStore();
+  const billingService = createBillingService({
+    store: billingStore,
+    provider: options.billingProvider ?? null,
+    workspaces: workspaceStore,
+    projects: projectStore,
+    invitations: invitationStore,
+    auth: service,
+    bus: realtime.bus,
+    logger: silentLogger,
+    env,
   });
 
   const app = createApp({
@@ -86,11 +146,28 @@ export function createTestAuth(options: TestAuthOptions = {}) {
     logger: silentLogger,
     checkDatabase: () => Promise.resolve(true),
     authService: service,
-    // Generous by default so ordinary tests never hit it; the rate-limit test sets a small one
-    authRateLimit: options.rateLimit ?? { windowMs: 60_000, limit: 10_000 },
     workspaceService: workspaces,
     invitationService: invitations,
     tenantServices,
+    realtime,
+    billingService,
+    sso: { provider: options.oidcProvider ?? null, secret: env.JWT_ACCESS_SECRET },
+    // Generous by default so ordinary tests never hit a limit; rate-limit tests set small ones
+    limiters: createLimiters({
+      logger: silentLogger,
+      redis: options.redis,
+      keyPrefix: options.redisKeyPrefix,
+      settings: {
+        ...Object.fromEntries(
+          (Object.keys(DEFAULT_RATE_LIMITS) as LimiterName[]).map((name) => [
+            name,
+            { windowMs: 60_000, limit: 100_000 },
+          ]),
+        ),
+        ...(options.rateLimit ? { auth: options.rateLimit } : {}),
+        ...options.rateLimits,
+      },
+    }),
   });
 
   return {
@@ -109,8 +186,13 @@ export function createTestAuth(options: TestAuthOptions = {}) {
     comments: tenantServices.comments,
     projectStore,
     taskStore,
-    commentStore,
     labelStore,
+    commentStore,
+    auditStore,
+    audit,
+    realtime,
+    billingStore,
+    billingService,
   };
 }
 

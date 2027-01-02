@@ -7,25 +7,23 @@ import type {
   WorkspaceMembership,
 } from '@app/shared';
 import { Router } from 'express';
-// import type { Response } from 'express';
+import type { RequestHandler } from 'express';
 import type { AuthService } from '../auth/auth.service.js';
 import { createAuthenticate, getAuth } from '../auth/authenticate.js';
 import { validate } from '../middleware/validate.js';
-import type { InvitationService } from './invitation.service.js';
-import { actorOf } from './actor.js';
 import { requirePermission } from '../tenancy/require-permission.js';
-
-/** Who is acting in the current workspace (the user from the login, the role from the membership). */
-// function actorOf(userId: string, res: Response): Actor {
-//   const { workspace, role } = getResolvedWorkspace(res);
-//   return { userId, role, workspace: { id: workspace.id, name: workspace.name } };
-// }
+import { actorOf } from './actor.js';
+import type { RealtimeBus } from '../realtime/bus.js';
+import type { InvitationService } from './invitation.service.js';
 
 /**
  * Mounted inside the workspace router: /api/w/:slug/invitations.
  * By the time a request gets here the user is logged in and a member of the workspace.
  */
-export function createWorkspaceInvitationsRouter(invitations: InvitationService) {
+export function createWorkspaceInvitationsRouter(
+  invitations: InvitationService,
+  limitSending: RequestHandler = (_req, _res, next) => next(),
+) {
   const router = Router({ mergeParams: true });
 
   // The service re-checks roles too (admins may not invite admins); this is the first gate
@@ -36,7 +34,7 @@ export function createWorkspaceInvitationsRouter(invitations: InvitationService)
     res.json({ invitations: list } satisfies InvitationListResponse);
   });
 
-  router.post('/', validate({ body: createInvitationSchema }), async (req, res) => {
+  router.post('/', limitSending, validate({ body: createInvitationSchema }), async (req, res) => {
     const invitation = await invitations.invite(
       actorOf(getAuth(req).userId, res),
       req.body as CreateInvitationInput,
@@ -57,6 +55,7 @@ export function createWorkspaceInvitationsRouter(invitations: InvitationService)
 export function createInvitationAcceptRouter(deps: {
   auth: Pick<AuthService, 'authenticate'>;
   invitations: InvitationService;
+  realtime: { bus: Pick<RealtimeBus, 'publish'> };
 }) {
   const router = Router();
 
@@ -67,6 +66,8 @@ export function createInvitationAcceptRouter(deps: {
     async (req, res) => {
       const { token } = req.body as AcceptInvitationInput;
       const joined = await deps.invitations.accept(getAuth(req).userId, token);
+      // This request is outside the workspace router, so it announces the new member itself
+      deps.realtime.bus.publish(joined.workspace.id, { resource: 'members' });
       res.json(joined satisfies WorkspaceMembership);
     },
   );

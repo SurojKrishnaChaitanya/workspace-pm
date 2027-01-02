@@ -98,6 +98,7 @@ export function createMongoWorkspaceStore(): WorkspaceStore {
 
     async updateMemberRole({ tenantId, userId, from, to }) {
       if ((from as string) === 'owner' || (to as string) === 'owner') return false;
+      // The role in the filter is what makes this safe: it only matches while nothing changed
       const result = await MembershipModel.updateOne(
         { tenantId, userId, role: from },
         { role: to },
@@ -114,6 +115,20 @@ export function createMongoWorkspaceStore(): WorkspaceStore {
     async rename(tenantId, name) {
       if (!mongoose.isValidObjectId(tenantId)) return null;
       const doc = await TenantModel.findByIdAndUpdate(tenantId, { name }, { new: true }).lean<
+        WithId<TenantDoc>
+      >();
+      return doc ? toWorkspace(doc) : null;
+    },
+
+    async findById(tenantId) {
+      if (!mongoose.isValidObjectId(tenantId)) return null;
+      const doc = await TenantModel.findById(tenantId).lean<WithId<TenantDoc>>();
+      return doc ? toWorkspace(doc) : null;
+    },
+
+    async setPlan(tenantId, plan) {
+      if (!mongoose.isValidObjectId(tenantId)) return null;
+      const doc = await TenantModel.findByIdAndUpdate(tenantId, { plan }, { new: true }).lean<
         WithId<TenantDoc>
       >();
       return doc ? toWorkspace(doc) : null;

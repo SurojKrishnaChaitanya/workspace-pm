@@ -65,6 +65,24 @@ const authTokenSchema = new Schema<AuthTokenDoc>(
   { timestamps: true },
 );
 
+export interface IdentityDoc {
+  provider: string;
+  subject: string;
+  userId: Types.ObjectId;
+}
+
+const identitySchema = new Schema<IdentityDoc>(
+  {
+    provider: { type: String, required: true },
+    subject: { type: String, required: true },
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  },
+  { timestamps: true },
+);
+// One provider account belongs to exactly one user
+identitySchema.index({ provider: 1, subject: 1 }, { unique: true });
+
 export const UserModel = model<UserDoc>('User', userSchema);
 export const SessionModel = model<SessionDoc>('Session', sessionSchema);
 export const AuthTokenModel = model<AuthTokenDoc>('AuthToken', authTokenSchema);
+export const IdentityModel = model<IdentityDoc>('Identity', identitySchema);

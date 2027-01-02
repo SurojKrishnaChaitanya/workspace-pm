@@ -1,5 +1,6 @@
 import { expect } from 'vitest';
 import { TestClient, createTestAuth, tokenFromMail } from './auth-helpers.js';
+import type { TestAuthOptions } from './auth-helpers.js';
 import { startTestServer } from './helpers.js';
 
 export type Joinable = 'admin' | 'member' | 'viewer';
@@ -8,8 +9,8 @@ export type Joinable = 'admin' | 'member' | 'viewer';
  * A running API with a workspace "acme" and one person in each role:
  * owner@, admin@, member@ and viewer@example.com, all signed in. Call `close()` afterwards.
  */
-export async function setupWorkspace() {
-  const auth = createTestAuth();
+export async function setupWorkspace(options: TestAuthOptions = {}) {
+  const auth = createTestAuth(options);
   const server = await startTestServer(auth.app);
   const ids = new Map<string, string>();
 

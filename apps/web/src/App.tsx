@@ -2,16 +2,19 @@ import { Route, Routes } from 'react-router-dom';
 import { RequireAuth, RequireGuest } from './auth/guards';
 import { AppLayout } from './components/AppLayout';
 import { AcceptInvitationPage } from './pages/AcceptInvitationPage';
+import { BillingPage } from './pages/BillingPage';
+import { ActivityPage } from './pages/ActivityPage';
+import { WorkspaceLive } from './live/WorkspaceLive';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { LoginPage } from './pages/LoginPage';
+import { SettingsPage } from './pages/SettingsPage';
+import { ProjectBoardPage } from './pages/ProjectBoardPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SignupPage } from './pages/SignupPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { WorkspacePage } from './pages/WorkspacePage';
 import { WorkspacesPage } from './pages/WorkspacesPage';
-import { ProjectBoardPage } from './pages/ProjectBoardPage';
-import { SettingsPage } from './pages/SettingsPage';
 
 /** All screens. The router and the login state are provided around it (main.tsx, and in tests). */
 export function App() {
@@ -33,9 +36,14 @@ export function App() {
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
         <Route element={<AppLayout />}>
           <Route path="/" element={<WorkspacesPage />} />
-          <Route path="/w/:slug" element={<WorkspacePage />} />
-          <Route path="/w/:slug/settings" element={<SettingsPage />} />
-          <Route path="/w/:slug/projects/:projectId/*" element={<ProjectBoardPage />} />
+          {/* Inside a workspace: one live connection, and out you go if you are removed */}
+          <Route path="/w/:slug" element={<WorkspaceLive />}>
+            <Route index element={<WorkspacePage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="activity" element={<ActivityPage />} />
+            <Route path="billing" element={<BillingPage />} />
+            <Route path="projects/:projectId/*" element={<ProjectBoardPage />} />
+          </Route>
         </Route>
       </Route>
 

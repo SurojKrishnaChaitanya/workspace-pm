@@ -1,8 +1,8 @@
 import mongoose from 'mongoose';
 import type { Types } from 'mongoose';
-import { AuthTokenModel, SessionModel, UserModel } from './models.js';
+import { AuthTokenModel, IdentityModel, SessionModel, UserModel } from './models.js';
 import type { AuthTokenDoc, SessionDoc, UserDoc } from './models.js';
-import { EmailTakenError } from './store.js';
+import { EmailTakenError, IdentityTakenError } from './store.js';
 import type { AuthStore, AuthTokenRecord, SessionRecord, UserRecord } from './store.js';
 
 type WithId<T> = T & { _id: Types.ObjectId };
@@ -50,19 +50,12 @@ function isDuplicateKeyError(err: unknown): boolean {
  * Call once after connecting, before serving requests.
  */
 export async function initAuthModels(): Promise<void> {
-  // console.log('initAuthModels readyState:', mongoose.connection.readyState);
-  // await Promise.all([UserModel.init(), SessionModel.init(), AuthTokenModel.init()]);
-  mongoose.set('debug', true);
-  console.log('default readyState:', mongoose.connection.readyState);
-  console.log('UserModel.db readyState:', UserModel.db.readyState);
-  //Promise.all([UserModel.init(), SessionModel.init(), AuthTokenModel.init()])
-  console.log('init UserModel...');
-  await UserModel.init();
-  console.log('init SessionModel...');
-  await SessionModel.init();
-  console.log('init AuthTokenModel...');
-  await AuthTokenModel.init();
-  console.log('all models initialized');
+  await Promise.all([
+    UserModel.init(),
+    SessionModel.init(),
+    AuthTokenModel.init(),
+    IdentityModel.init(),
+  ]);
 }
 
 export function createMongoAuthStore(): AuthStore {
@@ -89,18 +82,19 @@ export function createMongoAuthStore(): AuthStore {
         return doc ? toUser(doc) : null;
       },
 
+      async findByIds(ids) {
+        const valid = ids.filter((id) => mongoose.isValidObjectId(id));
+        if (valid.length === 0) return [];
+        const docs = await UserModel.find({ _id: { $in: valid } }).lean<WithId<UserDoc>[]>();
+        return docs.map(toUser);
+      },
+
       async markEmailVerified(id) {
         await UserModel.updateOne({ _id: id }, { $set: { emailVerified: true } });
       },
 
       async updatePasswordHash(id, passwordHash) {
         await UserModel.updateOne({ _id: id }, { $set: { passwordHash } });
-      },
-
-      async findByIds(ids) {
-        const valid = ids.filter((id) => mongoose.isValidObjectId(id));
-        const docs = await UserModel.find({ _id: { $in: valid } }).lean();
-        return docs.map(toUser);
       },
     },
 
@@ -154,6 +148,22 @@ export function createMongoAuthStore(): AuthStore {
 
       async deleteAllForUser(userId) {
         await SessionModel.deleteMany({ userId });
+      },
+    },
+
+    identities: {
+      async find(provider, subject) {
+        const doc = await IdentityModel.findOne({ provider, subject }).lean();
+        return doc ? { provider, subject, userId: doc.userId.toString() } : null;
+      },
+
+      async link(input) {
+        try {
+          await IdentityModel.create(input);
+        } catch (err) {
+          if (isDuplicateKeyError(err)) throw new IdentityTakenError();
+          throw err;
+        }
       },
     },
 

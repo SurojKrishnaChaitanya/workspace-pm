@@ -7,6 +7,7 @@ import { projectApi } from '../api/endpoints';
 import { Field } from './Field';
 import { Notice } from './Notice';
 import { Spinner } from './Spinner';
+import { useLiveVersion } from '../live/useLive';
 import { useForm } from './useForm';
 import '../board/board.css';
 
@@ -18,6 +19,8 @@ export function ProjectsSection({ slug, role }: { slug: string; role: Role }) {
   const [answer, setAnswer] = useState<{ key: string; result: Result } | null>(null);
   const navigate = useNavigate();
   const key = `${slug}/${attempt}`;
+  // Someone added, renamed or archived a project
+  const liveVersion = useLiveVersion(slug, (c) => ['projects', 'all'].includes(c.resource));
 
   useEffect(() => {
     let cancelled = false;
@@ -25,6 +28,7 @@ export function ProjectsSection({ slug, role }: { slug: string; role: Role }) {
       ({ projects }) => !cancelled && setAnswer({ key, result: { status: 'ready', projects } }),
       (error: unknown) =>
         !cancelled &&
+        liveVersion === 0 && // a failed live refresh keeps the list that is shown
         setAnswer({
           key,
           result: {
@@ -36,17 +40,24 @@ export function ProjectsSection({ slug, role }: { slug: string; role: Role }) {
     return () => {
       cancelled = true;
     };
-  }, [slug, key]);
+  }, [slug, key, liveVersion]);
 
+  const [limitReached, setLimitReached] = useState(false);
   const form = useForm<{ name: string; key: string }>({
     schema: createProjectSchema,
     async onSubmit(values) {
-      const { project } = await projectApi.create(slug, {
-        name: values.name,
-        key: values.key,
-        description: '',
-      });
-      void navigate(`/w/${slug}/projects/${project.id}`);
+      try {
+        const { project } = await projectApi.create(slug, {
+          name: values.name,
+          key: values.key,
+          description: '',
+        });
+        void navigate(`/w/${slug}/projects/${project.id}`);
+      } catch (error) {
+        // The plan's project limit: besides the message, show where to upgrade
+        setLimitReached(error instanceof ApiError && error.code === 'PLAN_LIMIT');
+        throw error;
+      }
     },
   });
 
@@ -88,7 +99,21 @@ export function ProjectsSection({ slug, role }: { slug: string; role: Role }) {
       {can(role, 'project.create') ? (
         <form onSubmit={(event) => void form.handleSubmit(event)} noValidate>
           <h3>New project</h3>
-          {form.formError ? <Notice tone="error">{form.formError}</Notice> : null}
+          {form.formError ? (
+            <Notice tone="error">
+              {form.formError}
+              {limitReached ? (
+                can(role, 'billing.view') ? (
+                  <>
+                    {' '}
+                    <Link to={`/w/${slug}/billing`}>See plans</Link>
+                  </>
+                ) : (
+                  ' Ask a workspace owner to upgrade.'
+                )
+              ) : null}
+            </Notice>
+          ) : null}
           <div className="project-form-row">
             <Field
               label="Project name"

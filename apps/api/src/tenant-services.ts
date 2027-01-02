@@ -1,3 +1,4 @@
+import type { AuditService } from './audit/service.js';
 import { createCommentService } from './comments/comment.service.js';
 import type { CommentService } from './comments/comment.service.js';
 import type { CommentStore } from './comments/store.js';
@@ -21,6 +22,8 @@ export interface TenantServices {
   tasks: TaskService;
   labels: LabelService;
   comments: CommentService;
+  /** Shared with the workspace and invitation services: one audit log, one writer. */
+  audit: AuditService;
 }
 
 export interface TenantStores {
@@ -28,6 +31,7 @@ export interface TenantStores {
   tasks: TaskStore;
   labels: LabelStore;
   comments: CommentStore;
+  audit: AuditService;
   /** Global (not workspace-owned): used to check that an assignee is a member. */
   workspaces: Pick<WorkspaceStore, 'findMembership'>;
 }
@@ -38,6 +42,7 @@ export function createTenantServices(stores: TenantStores): TenantServices {
     projects: createProjectService({
       store: stores.projects,
       countTasksInColumn: (projectId, columnId) => stores.tasks.countInColumn(projectId, columnId),
+      audit: stores.audit,
     }),
     tasks: createTaskService({
       tasks: stores.tasks,
@@ -45,12 +50,15 @@ export function createTenantServices(stores: TenantStores): TenantServices {
       members: stores.workspaces,
       labels: stores.labels,
       comments: stores.comments,
+      audit: stores.audit,
     }),
-    labels: createLabelService({ store: stores.labels, tasks: stores.tasks }),
+    labels: createLabelService({ store: stores.labels, tasks: stores.tasks, audit: stores.audit }),
     comments: createCommentService({
       comments: stores.comments,
       tasks: stores.tasks,
       projects: stores.projects,
+      audit: stores.audit,
     }),
+    audit: stores.audit,
   };
 }

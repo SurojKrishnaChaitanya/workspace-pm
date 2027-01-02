@@ -9,7 +9,8 @@ describe('workspace endpoints', () => {
   let server: TestServer;
 
   beforeEach(async () => {
-    auth = createTestAuth();
+    // New workspaces start on Free, like the real store does
+    auth = createTestAuth({ startPlan: 'free' });
     server = await startTestServer(auth.app);
   });
   afterEach(async () => {

@@ -1,4 +1,8 @@
 import type {
+  AuditAction,
+  AuditListResponse,
+  BillingInfo,
+  BillingUrlResponse,
   CommentListResponse,
   CommentResponse,
   CreateInvitationInput,
@@ -72,4 +76,26 @@ export const teamApi = {
     request<InvitationResponse>(`${base(slug)}/invitations`, { method: 'POST', body: input }),
   revokeInvitation: (slug: string, invitationId: string) =>
     request<void>(`${base(slug)}/invitations/${enc(invitationId)}`, { method: 'DELETE' }),
+};
+
+export const auditApi = {
+  list: (slug: string, query: { cursor?: string | null; action?: AuditAction | '' } = {}) => {
+    const params = new URLSearchParams();
+    if (query.action) params.set('action', query.action);
+    if (query.cursor) params.set('cursor', query.cursor);
+    const search = params.toString();
+    return request<AuditListResponse>(`${base(slug)}/audit${search ? `?${search}` : ''}`);
+  },
+};
+
+export const billingApi = {
+  get: (slug: string) => request<BillingInfo>(`${base(slug)}/billing`),
+  /** Where to send the browser to pay (the payment provider's page) */
+  checkout: (slug: string) =>
+    request<BillingUrlResponse>(`${base(slug)}/billing/checkout`, { method: 'POST' }),
+  /** Ends the subscription when the paid period runs out (providers with no portal) */
+  cancel: (slug: string) => request<void>(`${base(slug)}/billing/cancel`, { method: 'POST' }),
+  /** Where to send the browser to change card, see invoices or cancel */
+  portal: (slug: string) =>
+    request<BillingUrlResponse>(`${base(slug)}/billing/portal`, { method: 'POST' }),
 };

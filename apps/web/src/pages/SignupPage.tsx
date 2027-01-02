@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { safeInternalPath } from '../auth/redirect';
 import { AuthCard } from '../components/AuthCard';
+import { GoogleButton } from '../components/GoogleButton';
 import { Field } from '../components/Field';
 import { Notice } from '../components/Notice';
 import { useForm } from '../components/useForm';
@@ -34,6 +35,7 @@ export function SignupPage() {
         </>
       }
     >
+      <GoogleButton />
       <form onSubmit={(event) => void form.handleSubmit(event)} noValidate>
         {form.formError ? <Notice tone="error">{form.formError}</Notice> : null}
         <Field label="Your name" name="name" autoComplete="name" error={form.errors.name} />

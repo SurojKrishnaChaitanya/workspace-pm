@@ -59,3 +59,17 @@ export class RateLimitedError extends AppError {
     super(429, 'RATE_LIMITED', message);
   }
 }
+
+/** The plan does not allow this (402): the message says what to upgrade to. */
+export class PlanLimitError extends AppError {
+  constructor(message: string) {
+    super(402, 'PLAN_LIMIT', message);
+  }
+}
+
+/** A feature that is not set up on this server (503). */
+export class ServiceUnavailableError extends AppError {
+  constructor(message = 'This feature is not available right now') {
+    super(503, 'UNAVAILABLE', message);
+  }
+}

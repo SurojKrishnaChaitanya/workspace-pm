@@ -17,10 +17,11 @@ describe('app', () => {
       env: { CLIENT_URL, NODE_ENV: 'test' },
       logger: silentLogger,
       checkDatabase: () => Promise.resolve(databaseUp),
-      authService: createTestAuth().service,
-      invitationService: auth.invitations,
+      authService: auth.service,
       workspaceService: auth.workspaces,
+      invitationService: auth.invitations,
       tenantServices: auth.tenantServices,
+      realtime: auth.realtime,
     });
     server = await startTestServer(app);
   });

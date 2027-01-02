@@ -20,18 +20,23 @@ import {
   initInvitationModels,
 } from '../workspaces/invitation-mongo-store.js';
 import { createInvitationAcceptRouter } from '../workspaces/invitation.routes.js';
+import { createMemoryBus } from '../realtime/bus.js';
+import { createRealtime } from '../realtime/index.js';
+import { createAuditService } from '../audit/service.js';
+import { createMongoAuditStore } from '../audit/mongo-store.js';
 import { createInvitationService } from '../workspaces/invitation.service.js';
 import { createMongoWorkspaceStore, initWorkspaceModels } from '../workspaces/mongo-store.js';
 import { MembershipModel, TenantModel } from '../workspaces/models.js';
 import { createTenantRouter, createWorkspaceRouter } from '../workspaces/workspace.routes.js';
+import { createMongoCommentStore } from '../comments/mongo-store.js';
+import { createMongoLabelStore } from '../labels/mongo-store.js';
+import { createMongoProjectStore } from '../projects/mongo-store.js';
+import { createMongoTaskStore } from '../tasks/mongo-store.js';
+import { createTenantServices } from '../tenant-services.js';
 import { createWorkspaceService } from '../workspaces/workspace.service.js';
 import { tenantPlugin } from './tenant-plugin.js';
 import { runAsSystem } from './system.js';
-import { createMongoProjectStore } from '../projects/mongo-store.js';
-import { createMongoTaskStore } from '../tasks/mongo-store.js';
-import { createMongoLabelStore } from '../labels/mongo-store.js';
-import { createMongoCommentStore } from '../comments/mongo-store.js';
-import { createTenantServices } from '../tenant-services.js';
+
 /**
  * The whole stack against a REAL MongoDB: real stores, real transactions, real tenant plugin.
  * A small "probe" model, owned by a workspace, stands in for the Project and Task models that
@@ -78,7 +83,9 @@ describe.skipIf(!uri)('tenant isolation against a real MongoDB', () => {
       MembershipModel.deleteMany({}),
       InvitationModel.deleteMany({}),
     ]);
-    await runAsSystem('test cleanup', () => Probe.collection.deleteMany({}));
+    await runAsSystem('test cleanup', async () => {
+      await Probe.deleteMany({});
+    });
 
     const env = {
       CLIENT_URL: 'http://localhost:5173',
@@ -98,29 +105,35 @@ describe.skipIf(!uri)('tenant isolation against a real MongoDB', () => {
       logger: silentLogger,
       env,
     });
+    const audit = createAuditService({ store: createMongoAuditStore(), logger: silentLogger });
     const workspaceStore = createMongoWorkspaceStore();
-    const workspaces = createWorkspaceService({ store: workspaceStore, auth: authService });
+    const workspaces = createWorkspaceService({
+      store: workspaceStore,
+      auth: authService,
+      audit,
+    });
     const invitations = createInvitationService({
       invitations: createMongoInvitationStore(),
       workspaces: workspaceStore,
       auth: authService,
       mailer,
+      audit,
       env,
     });
-
-    const projects = createMongoProjectStore();
-    const tasks = createMongoTaskStore();
-    const labels = createMongoLabelStore();
-    const comments = createMongoCommentStore();
-
     const tenantServices = createTenantServices({
-      projects,
-      tasks,
-      labels,
-      comments,
+      projects: createMongoProjectStore(),
+      tasks: createMongoTaskStore(),
+      labels: createMongoLabelStore(),
+      comments: createMongoCommentStore(),
+      audit,
       workspaces: workspaceStore,
     });
-    const deps = { auth: authService, workspaces, invitations, tenantServices };
+    const realtime = createRealtime({
+      bus: createMemoryBus(),
+      auth: authService,
+      workspaces,
+    });
+    const deps = { auth: authService, workspaces, invitations, tenantServices, realtime };
 
     // The real routers, plus four routes on a workspace-owned model
     const tenant = createTenantRouter(deps);
@@ -199,7 +212,7 @@ describe.skipIf(!uri)('tenant isolation against a real MongoDB', () => {
     // Alice, working in Acme, claims the record belongs to Beta
     const id = await createProbe(alice, 'acme', { title: 'alice-1', tenantId: betaId });
 
-    const stored = await runAsSystem('test check', () => Probe.findById(id).lean().exec());
+    const stored = await runAsSystem('test check', async () => await Probe.findById(id).lean());
     expect(String(stored?.tenantId)).toBe(acmeId);
   });
 

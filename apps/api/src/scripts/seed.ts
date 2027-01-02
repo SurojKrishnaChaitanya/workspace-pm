@@ -3,6 +3,9 @@ import { createAuthService } from '../auth/auth.service.js';
 import { createMongoAuthStore, initAuthModels } from '../auth/mongo-store.js';
 import { AuthTokenModel, SessionModel, UserModel } from '../auth/models.js';
 import { createPasswordHasher } from '../auth/password.js';
+import { createAuditService } from '../audit/service.js';
+import { createMongoAuditStore, initAuditModels } from '../audit/mongo-store.js';
+import { AuditEventModel } from '../audit/models.js';
 import { createMongoCommentStore, initCommentModels } from '../comments/mongo-store.js';
 import { CommentModel } from '../comments/models.js';
 import { loadEnv } from '../config/env.js';
@@ -57,6 +60,7 @@ async function removeDemoData(): Promise<void> {
     const tenant = await TenantModel.findOne({ slug: DEMO_WORKSPACE_SLUG }).lean();
     if (tenant) {
       const tenantId = tenant._id;
+      await AuditEventModel.deleteMany({ tenantId });
       await CommentModel.deleteMany({ tenantId });
       await TaskModel.deleteMany({ tenantId });
       await ProjectModel.deleteMany({ tenantId });
@@ -105,6 +109,7 @@ async function main(): Promise<void> {
   await initLabelModels();
   await initCommentModels();
   await initInvitationModels();
+  await initAuditModels();
 
   if (reset) {
     await removeDemoData();
@@ -125,13 +130,15 @@ async function main(): Promise<void> {
     logger,
     env,
   });
+  const audit = createAuditService({ store: createMongoAuditStore(), logger });
   const workspaceStore = createMongoWorkspaceStore();
-  const workspaces = createWorkspaceService({ store: workspaceStore, auth });
+  const workspaces = createWorkspaceService({ store: workspaceStore, auth, audit });
   const invitations = createInvitationService({
     invitations: createMongoInvitationStore(),
     workspaces: workspaceStore,
     auth,
     mailer,
+    audit,
     env,
   });
   const services = createTenantServices({
@@ -139,6 +146,7 @@ async function main(): Promise<void> {
     tasks: createMongoTaskStore(),
     labels: createMongoLabelStore(),
     comments: createMongoCommentStore(),
+    audit,
     workspaces: workspaceStore,
   });
 
