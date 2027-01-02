@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/useAuth';
 import { safeInternalPath } from '../auth/redirect';
 import { AuthCard } from '../components/AuthCard';
+import { GoogleButton } from '../components/GoogleButton';
+import { ssoErrorMessage } from '../components/sso-messages';
 import { Field } from '../components/Field';
 import { Notice } from '../components/Notice';
 import { useForm } from '../components/useForm';
@@ -12,6 +14,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = safeInternalPath(params.get('next'));
+  const ssoError = ssoErrorMessage(params.get('sso_error'));
 
   const form = useForm<{ email: string; password: string }>({
     schema: loginSchema,
@@ -34,6 +37,8 @@ export function LoginPage() {
         </>
       }
     >
+      {ssoError ? <Notice tone="error">{ssoError}</Notice> : null}
+      <GoogleButton />
       <form onSubmit={(event) => void form.handleSubmit(event)} noValidate>
         {form.formError ? <Notice tone="error">{form.formError}</Notice> : null}
         <Field

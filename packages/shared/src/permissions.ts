@@ -39,6 +39,11 @@ export const ACTIONS = [
   'label.create',
   'label.update',
   'label.delete',
+
+  'audit.view',
+
+  'billing.view',
+  'billing.manage',
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];
@@ -83,6 +88,13 @@ const TABLE: Record<Action, Partial<Record<Role, Grant>>> = {
   'label.create': EDITORS,
   'label.update': MANAGERS,
   'label.delete': MANAGERS,
+
+  // The activity log shows who did what, including to whom: for the people who manage the team
+  'audit.view': MANAGERS,
+
+  // Seeing the plan and usage is for managers; changing the plan or paying is for the owner only
+  'billing.view': MANAGERS,
+  'billing.manage': { owner: true },
 };
 
 /**

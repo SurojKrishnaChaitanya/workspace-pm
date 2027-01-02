@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import { EmailTakenError } from '../auth/store.js';
-import type { AuthStore, AuthTokenRecord, SessionRecord, UserRecord } from '../auth/store.js';
+import { EmailTakenError, IdentityTakenError } from '../auth/store.js';
+import type {
+  AuthStore,
+  AuthTokenRecord,
+  IdentityRecord,
+  SessionRecord,
+  UserRecord,
+} from '../auth/store.js';
 
 /** An AuthStore that lives in memory. Used by tests so they need no database. */
 export function createMemoryAuthStore(): AuthStore {
   const users = new Map<string, UserRecord>();
   const sessions = new Map<string, SessionRecord>();
   const tokens = new Map<string, AuthTokenRecord>();
+  const identities = new Map<string, IdentityRecord>();
 
   // Hand out copies, like a real database does, so callers cannot change stored data by accident
   const copy = <T extends object>(value: T): T => ({ ...value });
@@ -36,6 +43,12 @@ export function createMemoryAuthStore(): AuthStore {
         const found = users.get(id);
         return found ? copy(found) : null;
       },
+      async findByIds(ids) {
+        return ids.flatMap((id) => {
+          const found = users.get(id);
+          return found ? [copy(found)] : [];
+        });
+      },
       async markEmailVerified(id) {
         const user = users.get(id);
         if (user) user.emailVerified = true;
@@ -43,12 +56,6 @@ export function createMemoryAuthStore(): AuthStore {
       async updatePasswordHash(id, passwordHash) {
         const user = users.get(id);
         if (user) user.passwordHash = passwordHash;
-      },
-      async findByIds(ids) {
-        return ids.flatMap((id) => {
-          const found = users.get(id);
-          return found ? [{ ...found }] : [];
-        });
       },
     },
 
@@ -93,6 +100,17 @@ export function createMemoryAuthStore(): AuthStore {
       },
     },
 
+    identities: {
+      async find(provider, subject) {
+        const found = identities.get(`${provider}:${subject}`);
+        return found ? copy(found) : null;
+      },
+      async link(input) {
+        const key = `${input.provider}:${input.subject}`;
+        if (identities.has(key)) throw new IdentityTakenError();
+        identities.set(key, copy(input));
+      },
+    },
     tokens: {
       async create(input) {
         const record: AuthTokenRecord = { id: randomUUID(), usedAt: null, ...input };

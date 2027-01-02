@@ -1,4 +1,10 @@
-import { DEFAULT_PAGE_SIZE, MAX_TASKS_PER_PROJECT, can } from '@app/shared';
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_TASKS_PER_PROJECT,
+  can,
+  planLimit,
+  planLimitMessage,
+} from '@app/shared';
 import type {
   Action,
   CreateTaskInput,
@@ -8,7 +14,14 @@ import type {
   TaskListResponse,
   UpdateTaskInput,
 } from '@app/shared';
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from '../lib/errors.js';
+import {
+  BadRequestError,
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  PlanLimitError,
+} from '../lib/errors.js';
+import type { AuditService } from '../audit/service.js';
 import type { CommentStore } from '../comments/store.js';
 import type { LabelStore } from '../labels/store.js';
 import type { ProjectRecord, ProjectStore } from '../projects/store.js';
@@ -26,6 +39,8 @@ export interface TaskServiceDeps {
   labels: Pick<LabelStore, 'findByIds'>;
   /** To clear a task's comments when the task is deleted. */
   comments: Pick<CommentStore, 'deleteByTask'>;
+  /** Records who did what. Required, so a new service cannot forget it. */
+  audit: Pick<AuditService, 'record'>;
 }
 
 export type TaskService = ReturnType<typeof createTaskService>;
@@ -54,7 +69,14 @@ function assertCan(actor: Actor, action: Action): void {
   if (!can(actor.role, action)) throw new ForbiddenError();
 }
 
-export function createTaskService({ tasks, projects, members, labels, comments }: TaskServiceDeps) {
+export function createTaskService({
+  tasks,
+  projects,
+  members,
+  labels,
+  comments,
+  audit,
+}: TaskServiceDeps) {
   /** The project, or 404. Projects of other workspaces are not found: the store is scoped. */
   async function loadProject(projectId: string): Promise<ProjectRecord> {
     const project = await projects.findById(projectId);
@@ -141,8 +163,14 @@ export function createTaskService({ tasks, projects, members, labels, comments }
       assertColumnExists(project, columnId);
       if (input.assigneeId) await assertAssignable(actor, input.assigneeId);
       await assertLabelsExist(input.labelIds);
-      if ((await tasks.countInProject(projectId)) >= MAX_TASKS_PER_PROJECT) {
+      const inProject = await tasks.countInProject(projectId);
+      // The hard limit first: no plan can lift it, so asking to upgrade would be wrong
+      if (inProject >= MAX_TASKS_PER_PROJECT) {
         throw new ConflictError(`A project can have at most ${MAX_TASKS_PER_PROJECT} tasks`);
+      }
+      const plan = actor.workspace.plan ?? 'free';
+      if (inProject >= planLimit(plan, 'tasksPerProject')) {
+        throw new PlanLimitError(planLimitMessage(plan, 'tasksPerProject'));
       }
 
       // New tasks go to the bottom of their column
@@ -283,7 +311,7 @@ export function createTaskService({ tasks, projects, members, labels, comments }
       // out roles that could never delete before looking anything up.
       if (!can(actor.role, 'task.delete', { own: true })) throw new ForbiddenError();
 
-      await loadActiveProject(projectId);
+      const project = await loadActiveProject(projectId);
       const task = await loadTask(projectId, taskId);
       if (!can(actor.role, 'task.delete', { own: task.createdBy === actor.userId })) {
         throw new ForbiddenError();
@@ -291,6 +319,11 @@ export function createTaskService({ tasks, projects, members, labels, comments }
 
       await tasks.delete(projectId, taskId); // already gone is fine: the goal is reached
       await comments.deleteByTask(taskId);
+      await audit.record(actor, {
+        action: 'task.deleted',
+        target: { type: 'task', id: task.id, label: task.title },
+        details: { project: project.key, number: task.number },
+      });
     },
   };
 }

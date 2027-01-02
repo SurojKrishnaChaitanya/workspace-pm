@@ -1,10 +1,11 @@
 import { COMMENT_MAX_LENGTH, can } from '@app/shared';
 import type { Comment, Member, Role, Task } from '@app/shared';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { COMMENT_PAGE_SIZE, commentApi } from '../api/collab-endpoints';
 import { ConfirmButton } from '../components/ConfirmButton';
 import { Notice } from '../components/Notice';
+import { useLiveVersion } from '../live/useLive';
 
 interface Props {
   slug: string;
@@ -32,6 +33,15 @@ export function CommentsSection({ slug, projectId, task, members, role, userId, 
   const names = useMemo(() => new Map(members.map((m) => [m.userId, m.name])), [members]);
 
   const mayComment = !archived && can(role, 'comment.create');
+  // Someone commented on, edited or deleted a comment of this task
+  const liveVersion = useLiveVersion(
+    slug,
+    (c) => c.resource === 'all' || (c.resource === 'comments' && c.taskId === task.id),
+  );
+  const shownCount = useRef(0);
+  useEffect(() => {
+    shownCount.current = comments.length;
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -52,6 +62,33 @@ export function CommentsSection({ slug, projectId, task, members, role, userId, 
       cancelled = true;
     };
   }, [slug, projectId, task.id]);
+
+  // A live refresh: read again as many comments as are on screen (at least the first page)
+  useEffect(() => {
+    if (liveVersion === 0) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const wanted = Math.max(shownCount.current, 1);
+        let all: Comment[] = [];
+        let total = 0;
+        do {
+          const page = await commentApi.list(slug, projectId, task.id, all.length);
+          all = [...all, ...page.comments];
+          total = page.total;
+          if (page.comments.length === 0) break;
+        } while (all.length < wanted && all.length < total);
+        if (cancelled) return;
+        setComments(all);
+        setTotal(total);
+      } catch {
+        // A failed refresh keeps what is shown; the next change or reconnect tries again
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [liveVersion, slug, projectId, task.id]);
 
   async function loadMore() {
     setLoadingMore(true);

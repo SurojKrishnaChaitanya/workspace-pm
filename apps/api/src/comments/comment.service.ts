@@ -1,15 +1,18 @@
+import { MAX_COMMENTS_PER_TASK, can } from '@app/shared';
 import type { Action, Comment, CommentListResponse } from '@app/shared';
 import { ConflictError, ForbiddenError, NotFoundError } from '../lib/errors.js';
+import type { AuditService } from '../audit/service.js';
 import type { ProjectStore } from '../projects/store.js';
 import type { TaskStore } from '../tasks/store.js';
 import type { Actor } from '../workspaces/actor.js';
 import type { CommentRecord, CommentStore } from './store.js';
-import { MAX_COMMENTS_PER_TASK, can } from '@app/shared';
 
 export interface CommentServiceDeps {
   comments: CommentStore;
   tasks: Pick<TaskStore, 'findById'>;
   projects: Pick<ProjectStore, 'findById'>;
+  /** Records who did what. Required, so a new service cannot forget it. */
+  audit: Pick<AuditService, 'record'>;
   now?: () => Date;
 }
 
@@ -34,6 +37,7 @@ export function createCommentService({
   comments,
   tasks,
   projects,
+  audit,
   now = () => new Date(),
 }: CommentServiceDeps) {
   /**
@@ -112,6 +116,14 @@ export function createCommentService({
         throw new ForbiddenError();
       }
       await comments.delete(taskId, commentId); // already gone is fine: the goal is reached
+      // Deleting your own comment is everyday editing. Removing someone else's is a moderation act.
+      if (comment.authorId !== actor.userId) {
+        await audit.record(actor, {
+          action: 'comment.deleted_by_other',
+          target: { type: 'comment', id: commentId, label: null },
+          details: { authorId: comment.authorId, taskId },
+        });
+      }
     },
   };
 }

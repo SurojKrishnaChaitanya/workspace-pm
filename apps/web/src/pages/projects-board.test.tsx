@@ -112,6 +112,34 @@ describe('projects and the board', () => {
       });
     });
 
+    it.each(['owner', 'admin'] as const)(
+      'points a %s to the plans when the project limit is reached',
+      async (role) => {
+        stubWorkspace(role, []);
+        api.on(
+          'POST',
+          '/api/w/acme/projects',
+          failure(
+            402,
+            'PLAN_LIMIT',
+            'The Free plan allows up to 3 projects. Upgrade to Pro to add more.',
+          ),
+        );
+        const user = userEvent.setup();
+        renderApp('/w/acme');
+
+        await user.type(await screen.findByLabelText('Project name'), 'Website');
+        await user.type(screen.getByLabelText('Key'), 'web');
+        await user.click(screen.getByRole('button', { name: 'Create project' }));
+
+        expect(await screen.findByText(/Free plan allows up to 3 projects/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute(
+          'href',
+          '/w/acme/billing',
+        );
+      },
+    );
+
     it('checks the key before calling the server', async () => {
       stubWorkspace('owner', []);
       const user = userEvent.setup();

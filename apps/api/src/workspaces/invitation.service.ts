@@ -1,4 +1,6 @@
+import { can, planLimit, planLimitMessage } from '@app/shared';
 import type { CreateInvitationInput, Invitation, Role, WorkspaceMembership } from '@app/shared';
+import type { AuditService } from '../audit/service.js';
 import type { AuthService } from '../auth/auth.service.js';
 import type { Mailer } from '../auth/mailer.js';
 import { generateOpaqueToken, hashToken } from '../auth/tokens.js';
@@ -7,14 +9,14 @@ import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
+  PlanLimitError,
   UnauthenticatedError,
 } from '../lib/errors.js';
+import type { Actor } from './actor.js';
 import { invitationEmail } from './invitation-emails.js';
 import { AlreadyMemberError, InvitationUnavailableError } from './invitation-store.js';
 import type { InvitationRecord, InvitationStore } from './invitation-store.js';
 import type { WorkspaceStore } from './store.js';
-import type { Actor } from './actor.js';
-import { can } from '@app/shared';
 
 export const INVITATION_TTL_DAYS = 7;
 
@@ -23,18 +25,14 @@ export interface InvitationServiceDeps {
   workspaces: WorkspaceStore;
   auth: Pick<AuthService, 'getUser'>;
   mailer: Mailer;
+  /** Records who did what. Required, so a new service cannot forget it. */
+  audit: Pick<AuditService, 'record'>;
   env: { CLIENT_URL: string };
   now?: () => Date;
 }
 
 export type InvitationService = ReturnType<typeof createInvitationService>;
 
-/** Who is acting, and where: taken from the resolved workspace, never from the request body. */
-// export interface Actor {
-//   userId: string;
-//   role: Role;
-//   workspace: { id: string; name: string };
-// }
 export type { Actor };
 
 const toInvitation = (record: InvitationRecord): Invitation => ({
@@ -65,6 +63,7 @@ export function createInvitationService({
   workspaces,
   auth,
   mailer,
+  audit,
   env,
   now = () => new Date(),
 }: InvitationServiceDeps) {
@@ -74,6 +73,17 @@ export function createInvitationService({
 
       const inviter = await auth.getUser(actor.userId);
       if (!inviter) throw new UnauthenticatedError();
+
+      // Members plus open invitations (other than one this replaces) must fit the plan
+      const plan = actor.workspace.plan ?? 'free';
+      const [members, pending] = await Promise.all([
+        workspaces.listMembers(actor.workspace.id),
+        invitations.listPending(actor.workspace.id, now()),
+      ]);
+      const reserved = members.length + pending.filter((p) => p.email !== input.email).length;
+      if (reserved >= planLimit(plan, 'members')) {
+        throw new PlanLimitError(planLimitMessage(plan, 'members'));
+      }
 
       // Inviting the same address again replaces the earlier invitation: only the newest link works
       await invitations.revokePendingForEmail(actor.workspace.id, input.email, now());
@@ -108,6 +118,11 @@ export function createInvitationService({
         throw err;
       }
 
+      await audit.record(actor, {
+        action: 'invitation.created',
+        target: { type: 'invitation', id: record.id, label: record.email },
+        details: { role: record.role },
+      });
       return toInvitation(record);
     },
 
@@ -127,6 +142,11 @@ export function createInvitationService({
 
       const revoked = await invitations.revoke(actor.workspace.id, found.id, now());
       if (!revoked) throw new NotFoundError('Invitation not found'); // already used, revoked or expired
+      await audit.record(actor, {
+        action: 'invitation.revoked',
+        target: { type: 'invitation', id: found.id, label: found.email },
+        details: { role: found.role },
+      });
     },
 
     /** The invited person accepts with the secret token from their email. */
@@ -148,12 +168,32 @@ export function createInvitationService({
         throw new ForbiddenError('This invitation was sent to a different email address');
       }
 
+      // The plan may have changed since the invitation was sent (a downgrade): re-check at the door
+      const target = await workspaces.findById(invitation.tenantId);
+      if (target) {
+        const members = await workspaces.listMembers(target.id);
+        if (members.length >= planLimit(target.plan, 'members')) {
+          throw new PlanLimitError(
+            'This workspace has reached the member limit of its plan. Ask the owner to upgrade, then try again',
+          );
+        }
+      }
+
       try {
         const membership = await invitations.accept(invitation.id, userId, now());
         const mine = await workspaces.listForUser(userId);
         const entry = mine.find((m) => m.workspace.id === membership.tenantId);
         if (!entry) throw new Error('Workspace missing right after joining');
         const { id, name, slug, plan } = entry.workspace;
+        // The new member is the actor: they are the one who did this
+        await audit.record(
+          { userId, role: membership.role, workspace: { id, name, plan } },
+          {
+            action: 'member.joined',
+            target: { type: 'member', id: userId, label: user.name },
+            details: { role: membership.role },
+          },
+        );
         return { workspace: { id, name, slug, plan }, role: membership.role };
       } catch (err) {
         if (err instanceof InvitationUnavailableError) throw new BadRequestError(UNAVAILABLE);

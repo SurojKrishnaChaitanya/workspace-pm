@@ -10,7 +10,7 @@ import { createCapturingMailer, seedDemoWorkspace } from './seed-data.js';
 const port = Number(process.env.PORT ?? 4000);
 
 const mailer = createCapturingMailer();
-const auth = createTestAuth({ mailer });
+const auth = createTestAuth({ mailer, startPlan: 'free' });
 const result = await seedDemoWorkspace({
   auth: auth.service,
   workspaces: auth.workspaces,

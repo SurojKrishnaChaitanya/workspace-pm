@@ -48,13 +48,25 @@ jobs:
         run: npm test
 
   mongo-integration:
-    name: Tests against a real MongoDB
+    name: Tests against a real MongoDB and Redis
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
     env:
       # Database name contains "test": these tests empty their collections
       TEST_MONGODB_URI: mongodb://localhost:27017/taskhive_test?directConnection=true
       REQUIRE_MONGO_TESTS: '1'
+      TEST_REDIS_URL: redis://localhost:6379
+      REQUIRE_REDIS_TESTS: '1'
     steps:
       - uses: actions/checkout@v4
 

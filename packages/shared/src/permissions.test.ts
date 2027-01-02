@@ -42,6 +42,9 @@ const EXPECTED: Record<Action, string> = {
   'label.create': 'YYY.',
   'label.update': 'YY..',
   'label.delete': 'YY..',
+  'audit.view': 'YY..',
+  'billing.view': 'YY..',
+  'billing.manage': 'Y...',
 };
 
 const symbol = (role: Role, action: Action) =>

@@ -1,17 +1,21 @@
-import type { Role, Workspace, WorkspaceMembership, Member } from '@app/shared';
+import { assignableRoles, can, canManageMember } from '@app/shared';
+import type { Member, Role, Workspace, WorkspaceMembership } from '@app/shared';
+import type { AuditService } from '../audit/service.js';
+import type { AuthService } from '../auth/auth.service.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../lib/errors.js';
 import { randomSlugSuffix, slugify } from '../lib/slug.js';
+import type { Actor } from './actor.js';
 import { SlugTakenError } from './store.js';
 import type { WorkspaceRecord, WorkspaceStore } from './store.js';
-import { assignableRoles, can, canManageMember } from '@app/shared';
-import type { AuthService } from '../auth/auth.service.js';
-import type { Actor } from './actor.js';
 
 export interface WorkspaceServiceDeps {
   store: WorkspaceStore;
+  /** To show names and emails in the member list */
+  auth: Pick<AuthService, 'getUsers'>;
+  /** Records who did what. Required, so a new service cannot forget it. */
+  audit: Pick<AuditService, 'record'>;
   /** Injectable so tests can predict the suffix */
   randomSuffix?: () => string;
-  auth: Pick<AuthService, 'getUsers'>;
 }
 
 export type WorkspaceService = ReturnType<typeof createWorkspaceService>;
@@ -24,9 +28,13 @@ function toWorkspace(record: WorkspaceRecord): Workspace {
 
 export function createWorkspaceService({
   store,
-  randomSuffix = randomSlugSuffix,
   auth,
+  audit,
+  randomSuffix = randomSlugSuffix,
 }: WorkspaceServiceDeps) {
+  const nameOf = async (userId: string) =>
+    (await auth.getUsers([userId])).find((u) => u.id === userId)?.name ?? null;
+
   return {
     /** Creates a workspace owned by `userId`. The address comes from the name. */
     async create(userId: string, name: string): Promise<WorkspaceMembership> {
@@ -73,19 +81,26 @@ export function createWorkspaceService({
       if (!can(actor.role, 'workspace.rename')) throw new ForbiddenError();
       const updated = await store.rename(actor.workspace.id, name);
       if (!updated) throw new NotFoundError('Workspace not found');
+      await audit.record(actor, {
+        action: 'workspace.renamed',
+        target: { type: 'workspace', id: actor.workspace.id, label: updated.name },
+        details: { from: actor.workspace.name, to: updated.name },
+      });
       return toWorkspace(updated);
     },
 
+    /** Everyone in the workspace: the owner first, then the rest by name. */
     async listMembers(actor: Actor): Promise<Member[]> {
       if (!can(actor.role, 'member.view')) throw new ForbiddenError();
       const memberships = await store.listMembers(actor.workspace.id);
       const users = new Map(
         (await auth.getUsers(memberships.map((m) => m.userId))).map((u) => [u.id, u]),
       );
+
       const members: Member[] = [];
       for (const m of memberships) {
         const user = users.get(m.userId);
-        if (!user) continue;
+        if (!user) continue; // a membership whose user is gone: nothing to show
         members.push({
           userId: m.userId,
           name: user.name,
@@ -108,11 +123,13 @@ export function createWorkspaceService({
       if (!can(actor.role, 'member.changeRole')) throw new ForbiddenError();
       if (targetUserId === actor.userId)
         throw new ForbiddenError('You cannot change your own role');
+
       const target = await store.findMembership(actor.workspace.id, targetUserId);
       if (!target) throw new NotFoundError('Member not found');
       if (!canManageMember(actor.role, target.role)) throw new ForbiddenError();
       if (!assignableRoles(actor.role).includes(newRole)) throw new ForbiddenError();
       if (target.role === newRole) return;
+
       const changed = await store.updateMemberRole({
         tenantId: actor.workspace.id,
         userId: targetUserId,
@@ -121,20 +138,29 @@ export function createWorkspaceService({
       });
       if (!changed)
         throw new ConflictError('This member was changed by someone else. Reload and retry');
+      await audit.record(actor, {
+        action: 'member.role_changed',
+        target: { type: 'member', id: targetUserId, label: await nameOf(targetUserId) },
+        details: { from: target.role, to: newRole },
+      });
     },
 
+    /** Removes someone, or lets a member leave (when they remove themselves). */
     async removeMember(actor: Actor, targetUserId: string): Promise<void> {
       const leaving = targetUserId === actor.userId;
       if (leaving) {
-        if (!can(actor.role, 'member.leave'))
+        if (!can(actor.role, 'member.leave')) {
           throw new ForbiddenError('The owner cannot leave the workspace');
+        }
       } else if (!can(actor.role, 'member.remove')) {
         throw new ForbiddenError();
       }
+
       const target = await store.findMembership(actor.workspace.id, targetUserId);
       if (!target) throw new NotFoundError('Member not found');
       if (target.role === 'owner') throw new ForbiddenError('The owner cannot be removed');
       if (!leaving && !canManageMember(actor.role, target.role)) throw new ForbiddenError();
+
       const removed = await store.removeMember({
         tenantId: actor.workspace.id,
         userId: targetUserId,
@@ -142,6 +168,11 @@ export function createWorkspaceService({
       });
       if (!removed)
         throw new ConflictError('This member was changed by someone else. Reload and retry');
+      await audit.record(actor, {
+        action: leaving ? 'member.left' : 'member.removed',
+        target: { type: 'member', id: targetUserId, label: await nameOf(targetUserId) },
+        details: { role: target.role },
+      });
     },
   };
 }

@@ -56,6 +56,21 @@ export interface NewAuthToken {
   expiresAt: Date;
 }
 
+/** A login at an outside provider (Google), tied to one of our users. */
+export interface IdentityRecord {
+  provider: string;
+  /** The provider's own stable id for the person ("sub"). Never their email: emails change. */
+  subject: string;
+  userId: string;
+}
+
+export class IdentityTakenError extends Error {
+  constructor() {
+    super('This outside login is already linked');
+    this.name = 'IdentityTakenError';
+  }
+}
+
 export class EmailTakenError extends Error {
   constructor() {
     super('Email is already registered');
@@ -69,9 +84,10 @@ export interface AuthStore {
     create(input: NewUser): Promise<UserRecord>;
     findByEmail(email: string): Promise<UserRecord | null>;
     findById(id: string): Promise<UserRecord | null>;
+    /** Several users in one call. Unknown ids are simply missing from the result. */
+    findByIds(ids: string[]): Promise<UserRecord[]>;
     markEmailVerified(id: string): Promise<void>;
     updatePasswordHash(id: string, passwordHash: string): Promise<void>;
-    findByIds(ids: string[]): Promise<UserRecord[]>;
   };
   sessions: {
     create(input: NewSession): Promise<SessionRecord>;
@@ -89,6 +105,11 @@ export interface AuthStore {
     deleteById(id: string): Promise<void>;
     deleteByTokenHash(tokenHash: string): Promise<void>;
     deleteAllForUser(userId: string): Promise<void>;
+  };
+  identities: {
+    find(provider: string, subject: string): Promise<IdentityRecord | null>;
+    /** Throws IdentityTakenError if this provider account is already linked (to anyone). */
+    link(input: IdentityRecord): Promise<void>;
   };
   tokens: {
     create(input: NewAuthToken): Promise<void>;

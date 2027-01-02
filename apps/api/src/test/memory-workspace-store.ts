@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Plan } from '@app/shared';
 import { SlugTakenError } from '../workspaces/store.js';
 import type { MembershipRecord, WorkspaceRecord, WorkspaceStore } from '../workspaces/store.js';
 
@@ -6,6 +7,8 @@ import type { MembershipRecord, WorkspaceRecord, WorkspaceStore } from '../works
 export function createMemoryWorkspaceStore(
   /** Shared with the memory invitation store, so accepting an invitation adds a membership here */
   memberships = new Map<string, MembershipRecord>(),
+  /** The plan new workspaces start on (the real store always starts them on Free) */
+  startPlan: Plan = 'free',
 ): WorkspaceStore {
   const workspaces = new Map<string, WorkspaceRecord>();
 
@@ -20,7 +23,7 @@ export function createMemoryWorkspaceStore(
         name,
         slug,
         ownerId,
-        plan: 'free',
+        plan: startPlan,
         createdAt: new Date(),
       };
       const membership: MembershipRecord = {
@@ -78,6 +81,18 @@ export function createMemoryWorkspaceStore(
       const found = workspaces.get(tenantId);
       if (!found) return null;
       found.name = name;
+      return copy(found);
+    },
+
+    async findById(tenantId) {
+      const found = workspaces.get(tenantId);
+      return found ? copy(found) : null;
+    },
+
+    async setPlan(tenantId, plan) {
+      const found = workspaces.get(tenantId);
+      if (!found) return null;
+      found.plan = plan;
       return copy(found);
     },
 

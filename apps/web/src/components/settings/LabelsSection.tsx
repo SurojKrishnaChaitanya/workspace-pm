@@ -7,6 +7,7 @@ import { labelApi } from '../../api/endpoints';
 import { ConfirmButton } from '../ConfirmButton';
 import { Notice } from '../Notice';
 import { Spinner } from '../Spinner';
+import { useLiveVersion } from '../../live/useLive';
 
 const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
@@ -18,6 +19,7 @@ export function LabelsSection({ slug, role }: { slug: string; role: Role }) {
   const [name, setName] = useState('');
   const [color, setColor] = useState('#6b7280');
   const [busy, setBusy] = useState(false);
+  const liveVersion = useLiveVersion(slug, (c) => ['labels', 'all'].includes(c.resource));
 
   useEffect(() => {
     let cancelled = false;
@@ -32,7 +34,7 @@ export function LabelsSection({ slug, role }: { slug: string; role: Role }) {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, liveVersion]);
 
   async function create(event: React.FormEvent) {
     event.preventDefault();

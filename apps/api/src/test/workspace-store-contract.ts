@@ -9,6 +9,7 @@ export interface WorkspaceContractContext {
   userB: string;
   /** An id in the right format for this store, but that matches nothing */
   unknownId: string;
+  /** Puts a user in a workspace with a role (the invitation flow does this in the real app) */
   addMember(tenantId: string, userId: string, role: 'admin' | 'member' | 'viewer'): Promise<void>;
 }
 
@@ -86,6 +87,7 @@ export function describeWorkspaceStoreContract(
       expect(await store.findMembership(workspace.id, ctx.userA)).toMatchObject({ role: 'owner' });
       expect(await store.findMembership(workspace.id, ctx.userB)).toBeNull();
       expect(await store.findMembership(ctx.unknownId, ctx.userA)).toBeNull();
+      // Text that is not an id (it can come straight from a URL) is simply "not a member"
       expect(await store.findMembership(workspace.id, 'not-an-id')).toBeNull();
       expect(await store.findMembership('not-an-id', ctx.userA)).toBeNull();
     });
@@ -213,7 +215,6 @@ export function describeWorkspaceStoreContract(
         ).toBe(true);
         expect(await store.findMembership(acme.id, ctx.userB)).toBeNull();
         expect(await store.listForUser(ctx.userB)).toEqual([]);
-
         const removal = store.removeMember({
           tenantId: acme.id,
           userId: ctx.userA,
@@ -230,6 +231,27 @@ export function describeWorkspaceStoreContract(
         expect(renamed).toMatchObject({ id: acme.id, name: 'Acme Corp', slug: 'acme' });
         expect((await store.findBySlug('acme'))?.name).toBe('Acme Corp');
         expect(await store.rename(ctx.unknownId, 'Nope')).toBeNull();
+      });
+
+      it('finds a workspace by id, and changes its plan without touching anything else', async () => {
+        const acme = await team();
+        expect(await store.findById(acme.id)).toMatchObject({
+          id: acme.id,
+          slug: 'acme',
+          plan: 'free',
+        });
+        expect(await store.findById(ctx.unknownId)).toBeNull();
+        expect(await store.findById('not-an-id')).toBeNull();
+
+        expect(await store.setPlan(acme.id, 'pro')).toMatchObject({
+          id: acme.id,
+          plan: 'pro',
+          name: acme.name,
+        });
+        expect((await store.findBySlug('acme'))?.plan).toBe('pro');
+        expect((await store.listMembers(acme.id)).length).toBeGreaterThan(0);
+        expect((await store.setPlan(acme.id, 'free'))?.plan).toBe('free');
+        expect(await store.setPlan(ctx.unknownId, 'pro')).toBeNull();
       });
     });
   });

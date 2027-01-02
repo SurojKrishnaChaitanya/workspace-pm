@@ -1,7 +1,7 @@
 import { createWorkspaceSchema } from '@app/shared';
 import type { WorkspaceMembership } from '@app/shared';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { workspaceApi } from '../api/endpoints';
 import { Field } from '../components/Field';
@@ -18,6 +18,8 @@ export function WorkspacesPage() {
   const [attempt, setAttempt] = useState(0);
   const [answer, setAnswer] = useState<{ attempt: number; result: Result } | null>(null);
   const navigate = useNavigate();
+  // Set when someone was taken out of a workspace they were looking at
+  const notice = (useLocation().state as { notice?: string } | null)?.notice;
 
   useEffect(() => {
     let cancelled = false;
@@ -53,6 +55,7 @@ export function WorkspacesPage() {
   return (
     <>
       <h1>Your workspaces</h1>
+      {notice ? <Notice tone="info">{notice}</Notice> : null}
 
       {load === null ? <Spinner label="Loading workspaces" /> : null}
       {load?.status === 'failed' ? (

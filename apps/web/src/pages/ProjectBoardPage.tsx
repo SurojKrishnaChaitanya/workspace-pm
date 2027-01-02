@@ -8,8 +8,11 @@ import { Board } from '../board/Board';
 import { Notice } from '../components/Notice';
 import { useUser } from '../auth/useAuth';
 import { Spinner } from '../components/Spinner';
+import { useLiveVersion } from '../live/useLive';
 
 interface Loaded {
+  /** When this load began: the board only takes it over if nothing was changed here since */
+  startedAt: number;
   membership: WorkspaceMembership;
   project: Project;
   tasks: Task[];
@@ -21,6 +24,7 @@ type Result =
   { status: 'ready'; data: Loaded } | { status: 'missing' } | { status: 'failed'; message: string };
 
 async function load(slug: string, projectId: string): Promise<Loaded> {
+  const startedAt = Date.now();
   const [membership, { project }, tasks, { labels }, { members }] = await Promise.all([
     workspaceApi.get(slug),
     projectApi.get(slug, projectId),
@@ -28,7 +32,7 @@ async function load(slug: string, projectId: string): Promise<Loaded> {
     labelApi.list(slug),
     memberApi.list(slug),
   ]);
-  return { membership, project, tasks, labels, members };
+  return { startedAt, membership, project, tasks, labels, members };
 }
 
 export function ProjectBoardPage() {
@@ -41,6 +45,13 @@ export function ProjectBoardPage() {
   // An answer is shown only while it belongs to this address and this attempt
   const [answer, setAnswer] = useState<{ key: string; result: Result } | null>(null);
   const key = `${slug}/${projectId}/${attempt}`;
+  // Someone changed this project's tasks, the project itself, the labels or the team
+  const liveVersion = useLiveVersion(
+    slug,
+    (c) =>
+      ['tasks', 'projects', 'labels', 'members', 'workspace', 'all'].includes(c.resource) &&
+      (c.projectId === undefined || c.projectId === projectId),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -48,6 +59,8 @@ export function ProjectBoardPage() {
       (data) => !cancelled && setAnswer({ key, result: { status: 'ready', data } }),
       (error: unknown) => {
         if (cancelled) return;
+        // A failed live refresh keeps the board that is shown, unless the project is really gone
+        if (liveVersion > 0 && !(error instanceof ApiError && error.status === 404)) return;
         // 404: no such workspace or project, or not yours. The server does not say which.
         const result: Result =
           error instanceof ApiError && error.status === 404
@@ -62,7 +75,7 @@ export function ProjectBoardPage() {
     return () => {
       cancelled = true;
     };
-  }, [slug, projectId, key]);
+  }, [slug, projectId, key, liveVersion]);
 
   if (answer?.key !== key) return <Spinner label="Loading project" />;
   const { result } = answer;
@@ -114,6 +127,7 @@ export function ProjectBoardPage() {
         slug={slug}
         project={project}
         initialTasks={tasks}
+        freshAt={result.data.startedAt}
         labels={labels}
         members={members}
         canEdit={canEdit}

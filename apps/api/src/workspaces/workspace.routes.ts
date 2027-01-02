@@ -1,32 +1,42 @@
+import { createAuditRouter } from '../audit/audit.routes.js';
+import { createBillingRouter } from '../billing/billing.routes.js';
+import type { BillingService } from '../billing/service.js';
+import { createWorkspaceSchema, renameWorkspaceSchema, updateMemberRoleSchema } from '@app/shared';
 import type {
   CreateWorkspaceInput,
-  WorkspaceListResponse,
-  WorkspaceMembership,
   MemberListResponse,
   UpdateMemberRoleInput,
+  WorkspaceListResponse,
+  WorkspaceMembership,
 } from '@app/shared';
 import { Router } from 'express';
 import type { AuthService } from '../auth/auth.service.js';
 import { createAuthenticate, createRequireVerifiedEmail, getAuth } from '../auth/authenticate.js';
 import { validate } from '../middleware/validate.js';
-import { createResolveTenant, getResolvedWorkspace } from '../tenancy/resolve-tenant.js';
-import type { WorkspaceService } from './workspace.service.js';
-import { createWorkspaceInvitationsRouter } from './invitation.routes.js';
-import type { InvitationService } from './invitation.service.js';
-import { createWorkspaceSchema, renameWorkspaceSchema, updateMemberRoleSchema } from '@app/shared';
 import { requirePermission } from '../tenancy/require-permission.js';
+import { createResolveTenant, getResolvedWorkspace } from '../tenancy/resolve-tenant.js';
 import { actorOf } from './actor.js';
 import { createProjectsRouter } from '../projects/project.routes.js';
 import type { TenantServices } from '../tenant-services.js';
-import { createTasksRouter } from '../tasks/task.routes.js';
 import { createCommentsRouter } from '../comments/comment.routes.js';
 import { createLabelsRouter } from '../labels/label.routes.js';
+import { createTasksRouter } from '../tasks/task.routes.js';
+import { createWorkspaceInvitationsRouter } from './invitation.routes.js';
+import type { Limiters } from '../ratelimit/limiters.js';
+import type { Realtime } from '../realtime/index.js';
+import type { InvitationService } from './invitation.service.js';
+import type { WorkspaceService } from './workspace.service.js';
 
 export interface WorkspaceRouterDeps {
   auth: Pick<AuthService, 'authenticate' | 'getUser'>;
   workspaces: WorkspaceService;
   invitations: InvitationService;
   tenantServices: TenantServices;
+  realtime: Realtime;
+  /** Plans and payments. Optional so older tests that never touch billing keep working. */
+  billing?: BillingService;
+  /** Throttles actions that send email to strangers; omitted in tests that do not need it */
+  limiters?: Partial<Pick<Limiters, 'invitations' | 'billingSessions'>>;
 }
 
 /** /api/workspaces: the signed-in user's own list of workspaces, and creating a new one. */
@@ -64,14 +74,21 @@ export function createTenantRouter({
   workspaces,
   invitations,
   tenantServices,
+  realtime,
+  billing,
+  limiters,
 }: WorkspaceRouterDeps) {
   const router = Router({ mergeParams: true });
 
   router.use(createAuthenticate(auth), createResolveTenant(workspaces));
+  // Tell everyone watching the workspace when a request that changes something succeeds
+  router.use(realtime.publishChanges);
+  router.use('/events', realtime.streamRouter);
 
   router.get('/', (_req, res) => {
     res.json(getResolvedWorkspace(res) satisfies WorkspaceMembership);
   });
+
   router.patch(
     '/',
     requirePermission('workspace.rename'),
@@ -102,7 +119,8 @@ export function createTenantRouter({
     await workspaces.removeMember(actorOf(getAuth(req).userId, res), String(req.params.userId));
     res.status(204).end();
   });
-  router.use('/invitations', createWorkspaceInvitationsRouter(invitations));
+
+  router.use('/invitations', createWorkspaceInvitationsRouter(invitations, limiters?.invitations));
   router.use('/projects', createProjectsRouter(tenantServices.projects));
   router.use('/projects/:projectId/tasks', createTasksRouter(tenantServices.tasks));
   router.use(
@@ -110,6 +128,8 @@ export function createTenantRouter({
     createCommentsRouter(tenantServices.comments),
   );
   router.use('/labels', createLabelsRouter(tenantServices.labels));
+  router.use('/audit', createAuditRouter(tenantServices.audit));
+  if (billing) router.use('/billing', createBillingRouter(billing, limiters?.billingSessions));
 
   return router;
 }

@@ -8,6 +8,7 @@ import { memberApi } from '../../api/endpoints';
 import { ConfirmButton } from '../ConfirmButton';
 import { Notice } from '../Notice';
 import { Spinner } from '../Spinner';
+import { useLiveVersion } from '../../live/useLive';
 
 const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
@@ -27,6 +28,7 @@ export function MembersSection({
 
   // Bumping this re-reads the list: after every change we show what the server now holds
   const [version, setVersion] = useState(0);
+  const liveVersion = useLiveVersion(slug, (c) => ['members', 'all'].includes(c.resource));
 
   useEffect(() => {
     let cancelled = false;
@@ -41,7 +43,7 @@ export function MembersSection({
     return () => {
       cancelled = true;
     };
-  }, [slug, version]);
+  }, [slug, version, liveVersion]);
 
   /** Runs a change, then re-reads the list: what is shown is always what the server holds. */
   async function change(action: () => Promise<void>) {

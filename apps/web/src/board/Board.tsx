@@ -15,7 +15,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
@@ -39,7 +39,13 @@ import './board.css';
 interface BoardProps {
   slug: string;
   project: Project;
+  /**
+   * The tasks as the server last had them. When this changes (someone else changed something)
+   * the board takes the new version over, as soon as nothing is being dragged or saved here.
+   */
   initialTasks: Task[];
+  /** When `initialTasks` was fetched. Used to not step back over something done here since. */
+  freshAt: number;
   labels: Label[];
   members: Member[];
   /** May add tasks and move them (an editor role, in a project that is not archived). */
@@ -54,6 +60,7 @@ export function Board({
   slug,
   project,
   initialTasks,
+  freshAt,
   labels: initialLabels,
   members,
   canEdit,
@@ -74,6 +81,21 @@ export function Board({
   const before = useRef<Lanes>(lanes);
   // A ref, not just state: two quick drops must not both pass the "not saving" check
   const busy = useRef(false);
+
+  // Live refresh: new server data replaces what is shown, but never in the middle of a drag or
+  // a save, and never data older than something done on this screen (it would flick the card back)
+  const shown = useRef({ tasks: initialTasks, labels: initialLabels });
+  const lastLocalChange = useRef(0);
+  const idle = activeId === null && !saving;
+  useEffect(() => {
+    if (!idle) return;
+    if (shown.current.tasks === initialTasks && shown.current.labels === initialLabels) return;
+    if (freshAt < lastLocalChange.current) return;
+    shown.current = { tasks: initialTasks, labels: initialLabels };
+    setTasks(new Map(initialTasks.map((t) => [t.id, t])));
+    setLanes(buildLanes(project.columns, initialTasks));
+    setLabels(initialLabels);
+  }, [idle, initialTasks, initialLabels, freshAt, project.columns]);
 
   const labelsById = useMemo(() => new Map(labels.map((l) => [l.id, l])), [labels]);
   const membersById = useMemo(() => new Map(members.map((m) => [m.userId, m])), [members]);
@@ -107,6 +129,7 @@ export function Board({
       );
     } finally {
       busy.current = false;
+      lastLocalChange.current = Date.now();
       setSaving(false);
     }
   }
@@ -228,6 +251,7 @@ export function Board({
                     columnId={column.id}
                     columnName={column.name}
                     onCreated={(task) => {
+                      lastLocalChange.current = Date.now();
                       setTasks((current) => new Map(current).set(task.id, task));
                       setLanes((current) => ({
                         ...current,
@@ -261,13 +285,17 @@ export function Board({
             userId={userId}
             archived={project.archivedAt !== null}
             closeHref={boardHref}
-            onSaved={(task) => setTasks((current) => new Map(current).set(task.id, task))}
+            onSaved={(task) => {
+              lastLocalChange.current = Date.now();
+              setTasks((current) => new Map(current).set(task.id, task));
+            }}
             onLabelCreated={(label) =>
               setLabels((current) =>
                 [...current, label].sort((a, b) => a.name.localeCompare(b.name)),
               )
             }
             onDeleted={(taskId) => {
+              lastLocalChange.current = Date.now();
               setTasks((current) => {
                 const next = new Map(current);
                 next.delete(taskId);

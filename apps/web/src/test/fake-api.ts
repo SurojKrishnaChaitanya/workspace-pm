@@ -39,6 +39,8 @@ export const aUser = (overrides: Partial<PublicUser> = {}): PublicUser => ({
 export function installFakeApi() {
   const handlers = new Map<string, Handler>();
   const calls: Call[] = [];
+  // The login page asks which outside logins exist; by default none (tests can override)
+  handlers.set('GET /api/auth/sso/providers', { status: 200, body: { google: false } });
 
   const fake = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = String(input);

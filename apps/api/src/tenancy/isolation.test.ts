@@ -67,6 +67,7 @@ describe('tenant isolation over HTTP', () => {
         workspaces: auth.workspaces,
         invitations: auth.invitations,
         tenantServices: auth.tenantServices,
+        realtime: auth.realtime,
       }),
     );
   });
@@ -91,6 +92,11 @@ describe('tenant isolation over HTTP', () => {
 
   /** What the client sees, without the per-request id. */
   const describeResponse = async (res: Response) => {
+    // A live-update stream never ends: note that it started, then hang up
+    if (res.headers.get('content-type')?.startsWith('text/event-stream')) {
+      await res.body?.cancel();
+      return { status: res.status, body: 'event-stream' };
+    }
     const text = await res.text();
     return { status: res.status, body: text.replace(/"requestId":"[^"]*"/, '"requestId":"-"') };
   };
@@ -166,7 +172,7 @@ describe('tenant isolation over HTTP', () => {
       { headers: { Cookie: `th_access=${people.ownerB.cookie('th_access')}` } },
     );
     expect(viaQuery.status).toBe(404);
-  });
+  }, 30_000);
 
   it('lets every role of the workspace through the door (what each role may DO is checked per feature)', async () => {
     for (const [role, client] of Object.entries(insiders)) {

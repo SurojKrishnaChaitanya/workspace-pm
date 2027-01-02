@@ -1,23 +1,23 @@
 import type {
   AuthResponse,
-  ForgotPasswordInput,
-  LoginInput,
-  MessageResponse,
-  ResetPasswordInput,
-  SignupInput,
-  Workspace,
-  WorkspaceListResponse,
-  WorkspaceMembership,
   CreateProjectInput,
   CreateTaskInput,
+  ForgotPasswordInput,
   LabelListResponse,
+  LoginInput,
   MemberListResponse,
+  MessageResponse,
   MoveTaskInput,
   ProjectListResponse,
   ProjectResponse,
+  ResetPasswordInput,
+  SignupInput,
   Task,
   TaskListResponse,
   TaskResponse,
+  Workspace,
+  WorkspaceListResponse,
+  WorkspaceMembership,
 } from '@app/shared';
 import { request } from './client';
 
@@ -26,6 +26,8 @@ export const authApi = {
     request<AuthResponse>('/api/auth/signup', { method: 'POST', body: input }),
   login: (input: LoginInput) =>
     request<AuthResponse>('/api/auth/login', { method: 'POST', body: input }),
+  /** Which outside logins this server offers (the login page shows buttons for them) */
+  providers: () => request<{ google: boolean }>('/api/auth/sso/providers'),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
   me: () => request<AuthResponse>('/api/auth/me'),
   verifyEmail: (token: string) =>

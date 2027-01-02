@@ -170,6 +170,11 @@ a:focus-visible {
   background: transparent;
   border-color: var(--border);
 }
+.button-outline {
+  color: var(--text);
+  background: transparent;
+  border-color: var(--border);
+}
 .link-button {
   padding: 0;
   font: inherit;

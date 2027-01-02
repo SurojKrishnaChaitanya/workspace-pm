@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Plan } from './plans.js';
 import type { Role } from './roles.js';
 
 export const WORKSPACE_NAME_MIN_LENGTH = 2;
@@ -13,8 +14,6 @@ export const createWorkspaceSchema = z.object({
 });
 
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceSchema>;
-
-export type Plan = 'free';
 
 /** A workspace (called a "tenant" in the code). The slug is its address: /w/<slug>. */
 export interface Workspace {

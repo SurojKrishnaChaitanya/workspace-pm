@@ -1,4 +1,11 @@
-import { DEFAULT_COLUMNS, MAX_COLUMNS, MAX_PROJECTS_PER_WORKSPACE, can } from '@app/shared';
+import {
+  DEFAULT_COLUMNS,
+  MAX_COLUMNS,
+  MAX_PROJECTS_PER_WORKSPACE,
+  can,
+  planLimit,
+  planLimitMessage,
+} from '@app/shared';
 import type {
   Action,
   CreateColumnInput,
@@ -7,7 +14,8 @@ import type {
   UpdateColumnInput,
   UpdateProjectInput,
 } from '@app/shared';
-import { ConflictError, ForbiddenError, NotFoundError } from '../lib/errors.js';
+import type { AuditService } from '../audit/service.js';
+import { ConflictError, ForbiddenError, NotFoundError, PlanLimitError } from '../lib/errors.js';
 import type { Actor } from '../workspaces/actor.js';
 import { ColumnNotEmptyError, KeyTakenError } from './store.js';
 import type { ProjectRecord, ProjectStore } from './store.js';
@@ -16,6 +24,8 @@ export interface ProjectServiceDeps {
   store: ProjectStore;
   /** How many tasks sit in a column; a column that still holds tasks cannot be removed. */
   countTasksInColumn: (projectId: string, columnId: string) => Promise<number>;
+  /** Records who did what. Required, so a new service cannot forget it. */
+  audit: Pick<AuditService, 'record'>;
   now?: () => Date;
 }
 
@@ -44,8 +54,21 @@ function assertCan(actor: Actor, action: Action): void {
 export function createProjectService({
   store,
   countTasksInColumn,
+  audit,
   now = () => new Date(),
 }: ProjectServiceDeps) {
+  const record = (
+    actor: Actor,
+    action: 'project.created' | 'project.updated' | 'project.archived' | 'project.restored',
+    project: ProjectRecord,
+    details: Record<string, string | number | boolean | null> = {},
+  ) =>
+    audit.record(actor, {
+      action,
+      target: { type: 'project', id: project.id, label: project.name },
+      details: { key: project.key, ...details },
+    });
+
   /** The project, or 404. Projects of other workspaces are not found: the store is scoped. */
   async function load(id: string): Promise<ProjectRecord> {
     const found = await store.findById(id);
@@ -110,10 +133,16 @@ export function createProjectService({
         store.list({ archived: false }),
         store.list({ archived: true }),
       ]);
+      // The hard limit first: no plan can lift it, so asking to upgrade would be wrong
       if (active.length + archived.length >= MAX_PROJECTS_PER_WORKSPACE) {
         throw new ConflictError(
           `A workspace can have at most ${MAX_PROJECTS_PER_WORKSPACE} projects, archived ones included`,
         );
+      }
+      const plan = actor.workspace.plan ?? 'free';
+      // Archived projects count: archiving is not a way around the plan
+      if (active.length + archived.length >= planLimit(plan, 'projects')) {
+        throw new PlanLimitError(planLimitMessage(plan, 'projects'));
       }
       try {
         const created = await store.create({
@@ -123,6 +152,7 @@ export function createProjectService({
           columns: [...DEFAULT_COLUMNS],
           createdBy: actor.userId,
         });
+        await record(actor, 'project.created', created);
         return toProject(created);
       } catch (err) {
         if (err instanceof KeyTakenError) {
@@ -136,19 +166,26 @@ export function createProjectService({
       assertCan(actor, 'project.update');
       await loadActive(id);
       const updated = await store.update(id, input);
-      return toProject(updated ?? (await explainMiss(id)));
+      const project = updated ?? (await explainMiss(id));
+      // Which fields were sent, not their values: a description can be long
+      await record(actor, 'project.updated', project, { fields: Object.keys(input).join(', ') });
+      return toProject(project);
     },
 
     async archive(actor: Actor, id: string): Promise<Project> {
       assertCan(actor, 'project.archive');
       await load(id);
-      return toProject((await store.setArchived(id, now())) ?? (await explainMiss(id)));
+      const project = (await store.setArchived(id, now())) ?? (await explainMiss(id));
+      await record(actor, 'project.archived', project);
+      return toProject(project);
     },
 
     async restore(actor: Actor, id: string): Promise<Project> {
       assertCan(actor, 'project.archive');
       await load(id);
-      return toProject((await store.setArchived(id, null)) ?? (await explainMiss(id)));
+      const project = (await store.setArchived(id, null)) ?? (await explainMiss(id));
+      await record(actor, 'project.restored', project);
+      return toProject(project);
     },
 
     async addColumn(actor: Actor, id: string, input: CreateColumnInput): Promise<Project> {
@@ -183,7 +220,7 @@ export function createProjectService({
     async removeColumn(actor: Actor, id: string, columnId: string): Promise<Project> {
       assertCan(actor, 'column.manage');
       const project = await loadActive(id);
-      columnOf(project, columnId);
+      const column = columnOf(project, columnId);
       if (project.columns.length < 2) {
         throw new ConflictError('A board needs at least one column');
       }
@@ -194,7 +231,13 @@ export function createProjectService({
           tasks = await countTasksInColumn(id, columnId);
           return tasks === 0;
         });
-        return toProject(updated ?? (await explainMiss(id)));
+        const result = updated ?? (await explainMiss(id));
+        await audit.record(actor, {
+          action: 'project.column_removed',
+          target: { type: 'project', id: result.id, label: result.name },
+          details: { key: result.key, column: column.name },
+        });
+        return toProject(result);
       } catch (err) {
         if (err instanceof ColumnNotEmptyError) {
           throw new ConflictError(

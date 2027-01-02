@@ -19,8 +19,13 @@ const GLOBAL_MODELS: Record<string, string> = {
   User: 'a person exists across workspaces',
   Session: 'belongs to a user, not a workspace',
   AuthToken: 'email verification and password reset belong to a user',
+  Identity: 'a login at an outside provider (Google) belongs to a user, not a workspace',
   Tenant: 'is the workspace itself',
   Membership: 'links a user to a workspace; queried to find which workspaces a user is in',
+  Job: 'background queue shared by all workspaces; a worker has no workspace in scope, and the payload is only what is needed to do the job',
+  Billing:
+    'payment data written by the payment provider webhook, which has no user or workspace in scope; always looked up by an explicit workspaceId',
+  BillingEvent: 'ids of payment webhooks already handled, so a repeated delivery is skipped',
   Invitation:
     'looked up by secret token before the person is in any workspace; always queried with an explicit tenantId',
 };
